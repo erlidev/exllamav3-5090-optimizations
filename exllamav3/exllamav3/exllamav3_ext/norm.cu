@@ -173,6 +173,8 @@ void rms_norm_kernel
     const int w_groups          // weight spans w_groups rows, cycled by row index (grouped norm)
 )
 {
+    pdl_trigger_dependents();
+
     constexpr bool input_fp32 = std::is_same_v<input_t, float>;
     constexpr bool output_fp32 = std::is_same_v<output_t, float>;
     constexpr bool input_fp16 = std::is_same_v<input_t, half>;
@@ -513,6 +515,8 @@ void gated_rms_norm_kernel
     const int gate_act          // 0 = silu (GDN/Mamba2), 1 = sigmoid (KDA)
 )
 {
+    pdl_trigger_dependents();
+
     #define _gate_fn(v) (gate_act == 1 ? _sigmoid_f(v) : _silu(v))
     constexpr bool output_fp32 = std::is_same_v<output_t, float>;
     constexpr bool output_fp16 = std::is_same_v<output_t, half>;

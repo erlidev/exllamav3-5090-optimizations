@@ -1,5 +1,16 @@
 #pragma once
 
+// Programmatic dependent launch (sm_90+): let a dependent kernel launched with the programmatic
+// stream serialization attribute start (and prefetch its weights) while this kernel still runs.
+// The dependent synchronizes with griddepcontrol.wait before touching anything this kernel writes;
+// no-op when the next kernel was launched normally
+__device__ __forceinline__ void pdl_trigger_dependents()
+{
+    #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
+    asm volatile ("griddepcontrol.launch_dependents;" ::: "memory");
+    #endif
+}
+
 #include <cstdio>
 #include <cuda_fp16.h>
 #include <cuda_bf16.h>
