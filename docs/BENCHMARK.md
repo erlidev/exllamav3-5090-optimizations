@@ -38,3 +38,91 @@ Entry point: `python -m bench <command>` inside the bench container (`scripts/de
   bundled text file — no network dependence at run time).
 - Noise threshold per metric derived from repeated baseline runs; `compare` marks deltas inside the
   noise band as neutral.
+
+---
+
+# Implementation (bench/, as built)
+
+All commands run inside the bench container: `scripts/sync.sh && scripts/dexec.sh 'python -m bench ...'`.
+Runtimes below are with a warm JIT/Triton cache and the model files in the host page cache.
+
+| Command | Runtime | Output |
+|---|---|---|
+| `run --suite quick [--tag T] [--compare results/baseline.json] [--reps N]` | ~70 s total (load 4 s + warmup 1 s) | `results/<ts>_<tag>.json` |
+| `run --suite full` | ~6 min | same |
+| `correctness [--update-reference] [--strict] [--tag T]` | ~16 s | `results/correctness/<ts>_<tag>.json`; exit 1 on failure |
+| `profile --mode decode\|mtp\|prefill [--steps 20] [--context 512] [--seqlen 5] [--trace] [--nsys]` | ~15 s | `results/profiles/<ts>_<tag>.json` |
+| `kernels [--m 1,2,4,5,8,16,64,2048] [--iters 50] [--compare K.json]` | ~6 s | `results/kernels/<ts>_<tag>.json` |
+| `compare A.json B.json` | instant | delta table (run or kernels results) |
+| `noise R1.json R2.json R3.json ...` | instant | rewrites `bench/noise.json` |
+
+Files: `bench/model.py` (loading via `exllamav3.model_init.init`, workload text, prompts), `bench/measure.py`
+(prefill / forward-level decode / generator), `bench/run.py` (suite definitions), `bench/correctness.py`,
+`bench/profile.py`, `bench/kernels.py`, `bench/report.py` (tables, compare, noise), `bench/env.py` (snapshot),
+`bench/data/` (bundled `workload.txt` = upstream eval text *Pride and Prejudice* (public domain, ~165k tokens);
+`prompts.json` = code / prose / reasoning chat prompts).
+
+## Model setup
+`model_init.init` with `-cq 8,8 -chunk_size 2048 --mtp -ndt 4` (+ `model.warmup()` timed separately); the
+vision component is never instantiated. `PYTORCH_CUDA_ALLOC_CONF=backend:cudaMallocAsync` is set by default to
+mirror TabbyAPI's `cuda_malloc_async: true` (`EXL3OPT_ALLOC=native` opts out). Quick: cache 40960 tokens,
+1 recurrent-state slot (model_init default). Full: cache 132096 tokens, 8 slots (needed for bs 4/8).
+
+## What each metric is
+- `prefill_tok_s@N`: one chunked (2048) prefill pass from position 0 to the largest N with a fresh recurrent
+  state; cumulative time is read at every N (the first k chunks of a long pass are exactly a shorter prefill),
+  so one pass yields all lengths. Warmup: 2 chunks with the same `batch_shape` (first use of a shape costs ~1 s).
+  3 passes, median.
+- `decode_bs1_tok_s@D`: 64 `model.forward` steps of 1 token at context depth D (KV < D comes from the preceding
+  prefill; GDN states are test states, as upstream `eval/perf.py`), argmax + host readback each step.
+- `fwd_s5_per_s@D`: same with 5 tokens per forward and `recurrent_history=True` + `state.rewind(0)`, i.e. the MTP
+  verify step (forward passes per second, not tokens).
+- `decode_bs{4,8}_tok_s@D` (full): batched decode, total tokens/s.
+- `mtp_*[prompt]`: fresh `Generator` per rep (fresh page table, so no prompt-cache reuse), `GreedySampler`, MTP
+  draft 4, no stop conditions → exactly 256 new tokens. `decode_tok_s` = new tokens / `time_generate`,
+  `ttft_ms` = enqueue + prefill time, `acceptance` = accepted / (accepted + rejected) draft tokens,
+  `mtp_e2e_tok_s[all]` = 3×256 tokens / summed wall time. Output token hashes go to `details.generate`
+  (identical hash = identical greedy output). Full adds `plain_*` (no draft).
+- Every result has `env` (git commit + dirty-diff hash from `.gitinfo.json` written by `scripts/sync.sh`, since
+  the server copy has no `.git`; content hash of the exllamav3 sources; versions; env vars), `gpu_before` /
+  `gpu_after` (clocks, power limit, temperature, throttle reasons, other compute apps), `model`, `timings`.
+
+## Noise and compare
+`bench/noise.json` holds a relative band per metric, derived (`python -m bench noise ...`) from separate quick
+runs as max(range of run medians / mean, half the median within-run spread). `compare` / `--compare` marks a
+delta as BETTER/WORSE only if |delta| exceeds max(band, 0.5%); metrics missing from noise.json default to ±2%.
+It also reports whether greedy MTP output tokens are identical.
+
+## Correctness
+Teacher-forced on the bundled text through the production cache path (8-bit K/V, recurrent states), 4 windows:
+512-token prefill forward (M = 512), then 32 single-token decode steps (M = 1), then 8 five-token verify steps
+(M = 5, recurrent history + rewind). Reference (`results/reference/logits_ref.pt`, ~1.5 MB) stores per position
+the top-64 logits/ids, logsumexp and target log-prob, plus a sha256 of each segment's full logits. Reported per
+segment: bit-exact, top-1 agreement, mean/max KL(ref‖new) (top-64 + lumped tail), max |Δlogit| on the ref top-64,
+PPL and ΔPPL. Plus 128-token greedy generations (2 prompts with MTP, 1 without) vs reference tokens.
+Default failure thresholds: top-1 < 0.97, mean KL > 2e-3, |ΔPPL| > 0.5%. `--strict` additionally requires
+bit-exact logits and identical generations (use for changes meant to be numerically neutral).
+
+## Profile
+torch.profiler (CUPTI) over N steps after warmup; the chrome-trace export is parsed into top kernels (total,
+count, per token, avg, % of kernel time), kernels per token, launch API calls and graph launches per step,
+GPU busy fraction (union of kernel/memcpy/memset intervals vs wall time of the profiled steps), and inter-kernel
+gap histogram. Also an unprofiled tok/s of the same steps. `--nsys` reruns the workload under
+`nsys profile --capture-range=cudaProfilerApi` and saves `nsys stats` CSVs (`.nsys-rep` is git-ignored).
+
+## Kernels
+Loads single `Linear` modules (layer 0 GDN projections + MLP, layer 3 attention projections, LM head) from the
+model files and calls `Linear.forward` (same kernel selection as in the model). Primary time is the median
+per-call time with the L2 flushed (256 MB write) before each call — the 96 MB L2 otherwise holds a whole layer and
+back-to-back calls exceed DRAM bandwidth; the L2-hot back-to-back time is reported too.
+
+## Practicalities
+- `results/` is not pushed by `scripts/sync.sh` (the server is the source of truth). `results/baseline.json`
+  and `results/reference/` live on the server; if you change them locally, push them with
+  `rsync -a -e "ssh -o ControlPath=$HOME/.ssh/cm/ubuntu-5090.sock" results/baseline.json ubuntu-5090:/opt/stacks/exl3opt-dev/results/`.
+- The container cannot write into `bench/` (rootless UID mapping), so run `python -m bench noise ...` and
+  `compare` locally on pulled results (they need only `tabulate`, no torch).
+- Prefill is power-capped (475 W) and drifts with GPU temperature (~-0.6% per +3 °C at the start of a run);
+  its noise band is ~±2%. Decode-side metrics are an order of magnitude tighter.
+- Changes to anything in the decode path should keep `mtp_acceptance[*]` and the output hashes identical when
+  meant to be numerically neutral; `correctness --strict` is the hard gate for that.
