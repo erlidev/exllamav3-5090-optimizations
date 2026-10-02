@@ -28,6 +28,10 @@ TARGETS = [
     ("mlp.up_proj", "model.language_model.layers.0.mlp.up_proj"),
     ("mlp.down_proj", "model.language_model.layers.0.mlp.down_proj"),
     ("lm_head", "lm_head"),
+    # 5-bit variants of the big layers (layer 0 is K3/K4; most of the decode GEMV time is K4/K5 MLP + qkv)
+    ("gdn29.in_proj_qkv.k5", "model.language_model.layers.29.linear_attn.in_proj_qkv"),
+    ("mlp36.gate_proj.k5", "model.language_model.layers.36.mlp.gate_proj"),
+    ("mlp29.down_proj.k5", "model.language_model.layers.29.mlp.down_proj"),
 ]
 
 
