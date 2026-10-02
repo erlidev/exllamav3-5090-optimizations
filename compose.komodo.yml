@@ -1,0 +1,34 @@
+# exllamav3-5090-optimizations — Komodo stack (Git-sourced, server Ubuntu5090).
+#
+# Runs ONE long-lived, idle dev/bench container ("bench"). It holds no GPU memory until a
+# benchmark is exec'd into it, so it can stay up next to other stacks.
+#
+#   Code:    NOT baked into the image. scripts/sync.sh rsyncs the local working tree into
+#            EXL3OPT_WORKSPACE on the host (default /opt/stacks/exl3opt-dev), bind-mounted at
+#            /workspace. exllamav3's CUDA extension JIT-builds into the exl3opt-cache volume.
+#   Model:   EXL3OPT_MODELS (default /opt/models/tabbyapi, read-only) -> /models
+#   Rebuild: only when docker/Dockerfile changes (Komodo: Redeploy with build).
+services:
+  bench:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: exl3opt:latest
+    pull_policy: build # local image, no registry (see QuantBench notes on Komodo's pull step)
+    restart: unless-stopped
+    init: true
+    command: ["sleep", "infinity"]
+    labels:
+      exl3opt.role: bench # scripts locate the container by this label, not by name
+    gpus: all
+    shm_size: 8g
+    # All rootless containers share a 52G cap (user@1001.service); keep headroom for others.
+    mem_limit: ${EXL3OPT_MEM_LIMIT:-40g}
+    memswap_limit: ${EXL3OPT_MEM_LIMIT:-40g}
+    volumes:
+      - ${EXL3OPT_WORKSPACE:-/opt/stacks/exl3opt-dev}:/workspace
+      - ${EXL3OPT_MODELS:-/opt/models/tabbyapi}:/models:ro
+      - exl3opt-cache:/cache
+
+volumes:
+  exl3opt-cache:
