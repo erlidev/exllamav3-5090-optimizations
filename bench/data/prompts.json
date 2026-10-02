@@ -1,0 +1,28 @@
+{
+  "_comment": "Fixed end-to-end generator prompts (greedy, MTP draft). 'code' and 'prose' are upstream exllamav3 eval/prompts coding_01 / creative_01; 'reasoning' runs with the chat template's thinking enabled (production default).",
+  "prompts": [
+    {
+      "name": "code",
+      "enable_thinking": false,
+      "messages": [
+        {"role": "system", "content": "Given the following conversation, relevant context, and a follow up question, reply with an answer to the current question the user is asking. Return only your response to the question given the above information following the users instructions as needed."},
+        {"role": "user", "content": "Write a Python script that draws a picture of a cute kitten using matplotlib."}
+      ]
+    },
+    {
+      "name": "prose",
+      "enable_thinking": false,
+      "messages": [
+        {"role": "system", "content": "Given the following conversation, relevant context, and a follow up question, reply with an answer to the current question the user is asking. Return only your response to the question given the above information following the users instructions as needed."},
+        {"role": "user", "content": "Write a story about a cat that goes on an adventure."}
+      ]
+    },
+    {
+      "name": "reasoning",
+      "enable_thinking": true,
+      "messages": [
+        {"role": "user", "content": "A train leaves city A at 09:00 travelling at 80 km/h towards city B, 360 km away. A second train leaves city B at 10:00 travelling at 100 km/h towards city A. At what time do they meet, and how far from city A? Show your reasoning step by step."}
+      ]
+    }
+  ]
+}

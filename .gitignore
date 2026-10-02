@@ -8,3 +8,5 @@ results/**/*.nsys-rep
 results/**/*.ncu-rep
 results/**/*.sqlite
 results/scratch/
+.gitinfo.json
+results/**/*.trace.json.gz

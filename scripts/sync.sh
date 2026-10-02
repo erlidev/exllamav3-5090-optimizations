@@ -11,6 +11,15 @@ SSH="ssh -o ControlMaster=auto -o ControlPersist=8h -o ControlPath=$HOME/.ssh/cm
 $SSH "$HOST" "mkdir -p '$DEST'"
 git ls-files -co --exclude-standard -z | grep -zv '^results/' \
   | rsync -a --delete-missing-args --from0 --files-from=- -e "$SSH" ./ "$HOST:$DEST/"
+# Stamp the git state (the server copy has no .git): commit, dirty flag, hash of the uncommitted
+# diff (tracked changes + untracked file contents). bench/env.py records it in every result.
+{
+  SHA=$(git rev-parse HEAD); DIRTY=$(git status --porcelain | grep -v '^?? results/' | wc -l)
+  DIFFHASH=$( { git diff HEAD; git ls-files -o --exclude-standard -z | grep -zv '^results/' \
+      | xargs -0 -r sha256sum; } | sha256sum | cut -c1-16)
+  printf '{"commit": "%s", "dirty_files": %s, "diff_hash": "%s", "synced_at": "%s"}\n' \
+    "$SHA" "$DIRTY" "$DIFFHASH" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} | $SSH "$HOST" "cat > '$DEST/.gitinfo.json'"
 # Remove files on the server that were deleted locally (exllamav3/ and bench/ only).
 for d in exllamav3 bench scripts docker; do
   rsync -a --delete --existing --ignore-existing --exclude '__pycache__' -e "$SSH" "./$d/" "$HOST:$DEST/$d/" >/dev/null 2>&1 || true
