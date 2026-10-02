@@ -344,7 +344,7 @@ __device__ __forceinline__ void gemv_int8_row_sums
 // Per-slice-scale ("sq") kernel parameters
 #define SQ_KSPLIT_CAP 64
 #define SQ_MINROWS 16       // minimum slice height (staging overhead amortization)
-#define SQ_ROWS_MAX 512     // shared memory cap
+#define SQ_ROWS_MAX 160     // shared memory cap
 #define SQ_PDL_PREFETCH_ROWS 16  // block rows prefetched to L2 before the programmatic-launch wait (sm_120)
 #define SQ_COUNTERS_CAP 4096                                    // fixed counter region: size_n up to 1M
 #define SQ_WS_RESERVED (SQ_COUNTERS_CAP + 4 * SQ_KSPLIT_CAP * 4)    // sq-private region at workspace start (counters + per-slice-per-row scales, m <= 4)

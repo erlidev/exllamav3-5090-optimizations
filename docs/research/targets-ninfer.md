@@ -26,5 +26,5 @@ Prefill 3,853 / 3,739 / 3,354 / 2,910 / 2,331 tok/s at 2k / 8k / 32k / 64k / 128
 - Long-context prefill gap (~1.7×) is attention/GDN-dominated → attention (FP8 QK/PV?) and GDN
   chunked kernels matter there.
 - Add ninfer-comparable points to the bench (7,680-token prefill; chunk 1024 vs 2048).
-- Optional: run ninfer itself on the server for an apples-to-apples reference (needs its Qwen3.8
-  artifacts).
+- Reference run: ninfer **NVFP4 only** (`/opt/models/ninfer/Qwen3.8-27B-nvfp4-NInfer`). The groupwise-int
+  format is out of scope (user: poor format, underperforms NVFP4) — don't download or test it.
