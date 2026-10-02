@@ -52,6 +52,17 @@ int exl3_gemv_int8_max_k(int device)
     return (cc == CC_HOPPER || cc == CC_BLACKWELL) ? 6 : 5;
 }
 
+// Programmatic dependent launch for the m == 1 kernel: compute capability 12.x (the kernel's
+// prefetch-then-wait prologue is compiled for sm_120+ only). EXL3_GEMV_PDL=0 turns it off
+static bool exl3_gemv_int8_pdl(int device)
+{
+    static const int env = [] { const char* e = getenv("EXL3_GEMV_PDL"); return e ? atoi(e) : -1; }();
+    static int major[MAX_DEVICES] = {};
+    if (env == 0) return false;
+    if (!major[device]) cuda_check(cudaDeviceGetAttribute(&major[device], cudaDevAttrComputeCapabilityMajor, device));
+    return major[device] >= 12;
+}
+
 struct GemvInt8Workspace
 {
     int* ws = nullptr;
@@ -214,7 +225,19 @@ static bool exl3_gemv_int8_sq
         (void*) &svh_ptr
     };
 
-    cudaError_t err = cudaLaunchKernel(fn, dim3(grid), dim3(NUM_THREADS), kernelArgs, smem, stream);
+    // sm_120: programmatic dependent launch (the kernel prefetches weights and then waits on the
+    // previous grid; see exl3_gemv_int8_sq_kernel). EXL3_GEMV_PDL=0 disables it
+    cudaLaunchConfig_t cfg = {};
+    cfg.gridDim = dim3(grid);
+    cfg.blockDim = dim3(NUM_THREADS);
+    cfg.dynamicSmemBytes = smem;
+    cfg.stream = stream;
+    cudaLaunchAttribute attr[1];
+    attr[0].id = cudaLaunchAttributeProgrammaticStreamSerialization;
+    attr[0].val.programmaticStreamSerializationAllowed = 1;
+    cfg.attrs = attr;
+    cfg.numAttrs = exl3_gemv_int8_pdl(device) ? 1 : 0;
+    cudaError_t err = cudaLaunchKernelExC(&cfg, fn, kernelArgs);
     if (err != cudaSuccess)
     {
         // Nothing was captured: the caller's fallback kernel records its own parameter sites

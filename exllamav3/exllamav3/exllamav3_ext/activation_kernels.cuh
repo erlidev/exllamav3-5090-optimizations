@@ -150,6 +150,8 @@ void act_mul_kernel_h
     const size_t numel
 )
 {
+    pdl_trigger_dependents();
+
     size_t idx = (blockIdx.x * NUM_THREADS + threadIdx.x);
     if (idx >= numel / 2) return;
 
@@ -305,6 +307,8 @@ void mul_sigmoid_kernel_h
     const size_t numel
 )
 {
+    pdl_trigger_dependents();
+
     size_t idx = (blockIdx.x * NUM_THREADS + threadIdx.x);
     if (idx >= numel / 2) return;
 

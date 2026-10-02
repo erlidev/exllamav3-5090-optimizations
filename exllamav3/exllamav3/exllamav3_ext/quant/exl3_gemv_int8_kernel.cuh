@@ -345,6 +345,7 @@ __device__ __forceinline__ void gemv_int8_row_sums
 #define SQ_KSPLIT_CAP 64
 #define SQ_MINROWS 16       // minimum slice height (staging overhead amortization)
 #define SQ_ROWS_MAX 512     // shared memory cap
+#define SQ_PDL_PREFETCH_ROWS 16  // block rows prefetched to L2 before the programmatic-launch wait (sm_120)
 #define SQ_COUNTERS_CAP 4096                                    // fixed counter region: size_n up to 1M
 #define SQ_WS_RESERVED (SQ_COUNTERS_CAP + 4 * SQ_KSPLIT_CAP * 4)    // sq-private region at workspace start (counters + per-slice-per-row scales, m <= 4)
 
@@ -1084,6 +1085,28 @@ void exl3_gemv_int8_sq_kernel
     __shared__ int sh_last;
 
     int t = threadIdx.x;
+
+    // sm_120: the host launches this kernel with programmatic dependent launch, so it can start while
+    // the previous kernel is still finishing. The weights are read-only, so the first rows of this
+    // block's first unit are prefetched into L2 before waiting on the previous grid (DRAM is otherwise
+    // idle across the kernel boundary); nothing that grid writes (A, workspace) is touched before the
+    // wait. Dependents (the next GEMV) may launch once every block got here. Without a programmatic
+    // launch the wait returns immediately.
+    #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
+    if (blockIdx.x < units && t < SQ_PDL_PREFETCH_ROWS)
+    {
+        constexpr int unit_row_bytes = 16 * gemv_int8_twords<bits, HALF>() * 4;   // 256 columns x 16 k
+        int kb0 = (blockIdx.x / nb256_total) * rows_per;
+        if (t < MIN(rows_per, rows_total - kb0))
+        {
+            const char* p = ((const char*) B) + ((size_t) (kb0 + t) * (size_n / 256) + blockIdx.x % nb256_total) * unit_row_bytes;
+            asm volatile ("cp.async.bulk.prefetch.L2.global [%0], %1;" :: "l"(p), "r"(unit_row_bytes) : "memory");
+        }
+    }
+    asm volatile ("griddepcontrol.wait;" ::: "memory");
+    asm volatile ("griddepcontrol.launch_dependents;" ::: "memory");
+    #endif
+
     int prev_slice = -1;
     for (int unit = blockIdx.x; unit < units; unit += gridDim.x)
     {
