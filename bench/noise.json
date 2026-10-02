@@ -1,0 +1,32 @@
+{
+ "_meta": {
+  "derived_from": [
+   "20261002T180959Z_noise1.json",
+   "20261002T181109Z_noise2.json",
+   "20261002T181219Z_noise3.json"
+  ],
+  "method": "max(range of run medians / mean, median within-run spread / 2) per metric, relative",
+  "factor": 1.0
+ },
+ "metrics": {
+  "decode_bs1_tok_s@0": 0.0009,
+  "decode_bs1_tok_s@32768": 0.001,
+  "decode_bs1_tok_s@4096": 0.0013,
+  "fwd_s5_per_s@0": 0.0019,
+  "fwd_s5_per_s@32768": 0.0018,
+  "fwd_s5_per_s@4096": 0.0021,
+  "mtp_acceptance[code]": 0.0,
+  "mtp_acceptance[prose]": 0.0,
+  "mtp_acceptance[reasoning]": 0.0,
+  "mtp_decode_tok_s[code]": 0.0015,
+  "mtp_decode_tok_s[prose]": 0.0006,
+  "mtp_decode_tok_s[reasoning]": 0.0014,
+  "mtp_e2e_tok_s[all]": 0.0012,
+  "mtp_ttft_ms[code]": 0.0039,
+  "mtp_ttft_ms[prose]": 0.0021,
+  "mtp_ttft_ms[reasoning]": 0.0024,
+  "prefill_tok_s@2048": 0.0185,
+  "prefill_tok_s@32768": 0.0182,
+  "prefill_tok_s@8192": 0.0196
+ }
+}
