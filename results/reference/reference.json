@@ -1,22 +1,23 @@
 {
- "created": "20261002T180719Z",
+ "created": "20261002T201538Z",
  "env": {
   "git": {
-   "commit": "ca434f8bce2d9c7a7f3b014bd5ad8d5a56033c7c",
-   "dirty_files": 3,
-   "diff_hash": "e9d25f2d70f28894",
-   "synced_at": "2026-10-02T18:07:04Z",
+   "commit": "8428a3443c4ea1d7b1d04fdebcb0beebc1a3c143",
+   "dirty_files": 2,
+   "diff_hash": "83e2e7af22bc58a5",
+   "synced_at": "2026-10-02T20:13:04Z",
    "source": "sync.sh"
   },
   "exllamav3_source_hash": "3e687bb7e8cd99c2",
-  "hostname": "791e2b9b33a4",
+  "hostname": "d995022e7502",
   "env": {
    "TORCH_CUDA_ARCH_LIST": "12.0",
    "MAX_JOBS": "12",
    "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions",
    "TRITON_CACHE_DIR": "/cache/triton",
    "PYTORCH_CUDA_ALLOC_CONF": "backend:cudaMallocAsync",
-   "PYTHONPATH": "/workspace/exllamav3:/workspace"
+   "PYTHONPATH": "/workspace/exllamav3:/workspace",
+   "EXLLAMAV3_TUNE_CACHE": "/cache/exllamav3-autotune"
   },
   "versions": {
    "python": "3.12.3",
@@ -51,7 +52,7 @@
   "bpw_head": 5.003,
   "vram_gb_weights": 13.541,
   "vram_gb_allocated": 15.176,
-  "load_time_s": 3.56,
+  "load_time_s": 3.59,
   "warmup_time_s": 1.28,
   "malloc_backend": "cudaMallocAsync"
  },
@@ -337,7 +338,7 @@
    ]
   },
   "plain:code": {
-   "hash": "23ed5583a9277914",
+   "hash": "2ad3958f73ad192a",
    "tokens": [
     8160,
     369,
@@ -439,10 +440,12 @@
     949,
     72023,
     3944,
-    20,
+    16,
+    15,
     11,
     220,
-    20,
+    16,
+    15,
     8,
     198,
     262,
@@ -450,10 +453,12 @@
     949,
     65364,
     3944,
-    20,
+    16,
+    15,
     11,
     220,
-    20,
+    16,
+    15,
     8,
     198,
     262,
@@ -462,11 +467,7 @@
     77312,
     482,
     24974,
-    837,
-    198,
-    262,
-    3731,
-    33987
+    837
    ]
   }
  }

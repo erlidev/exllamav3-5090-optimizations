@@ -10,6 +10,25 @@ import sys
 if os.environ.get("EXL3OPT_ALLOC", "async") == "async":
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
 
+# exllamav3's cooperative-kernel autotuner picks GEMM kernels by timing and persists the choice (default
+# ~/.cache/exllamav3, i.e. the container's ephemeral layer). Different picks change the numerics (decode KL
+# ~3e-3 between two fresh tunings) and the speed, so a container redeploy silently changed both. Pin it: the
+# tune cache lives on the persistent /cache volume, seeded from the committed results/reference copy.
+def _pin_tune_cache():
+    if os.environ.get("EXLLAMAV3_TUNE_CACHE") or not os.path.isdir("/cache"):
+        return
+    import shutil
+    d = "/cache/exllamav3-autotune"
+    os.makedirs(d, exist_ok = True)
+    f = os.path.join(d, "coop_autotune_v1.bin")
+    seed = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "reference", "coop_autotune_v1.bin")
+    if not os.path.exists(f) and os.path.exists(seed):
+        shutil.copyfile(seed, f)
+    os.environ["EXLLAMAV3_TUNE_CACHE"] = d
+
+
+_pin_tune_cache()
+
 
 def main(argv = None) -> int:
     p = argparse.ArgumentParser(prog = "python -m bench")
