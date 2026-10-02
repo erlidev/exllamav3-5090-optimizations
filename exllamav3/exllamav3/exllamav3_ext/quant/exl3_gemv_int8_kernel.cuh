@@ -930,9 +930,13 @@ __device__ __forceinline__ void gemv_int8_stage_slice
     __syncthreads();
 }
 
-// Epilogue for one 256-column group: deterministic fixed-order combine over the per-slice partials,
-// warp per (row, 128-span). Reads bypass L1 (__ldcg): the contributions arrived from other blocks
-// with no grid-wide barrier.
+// Epilogue for one 256-column group: deterministic fixed-order combine over the per-slice partials.
+// Reads bypass L1 (__ldcg): the contributions arrived from other blocks with no grid-wide barrier.
+// The combine is latency-bound (the partials sit in L2 and only one block per column group runs it,
+// after every other unit of the wave has finished), so all warps take part, one column per thread,
+// with SQ_EPI_BATCH slices' loads in flight per round trip. The per-column arithmetic and its slice
+// order are exactly those of a sequential combine, so the result does not depend on the batching.
+#define SQ_EPI_BATCH 4
 template <int M, bool c_fp32, bool residual>
 __device__ __forceinline__ void gemv_int8_epilogue_group_sq
 (
@@ -948,41 +952,66 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
     int size_n
 )
 {
-    int warp = threadIdx.x >> 5;
-    int lane = threadIdx.x & 31;
-    int row = warp >> 1;
-    if (warp >= 2 * M || row >= size_m) return;
+    __shared__ int4 sh_qs[SQ_KSPLIT_CAP * M];
+    int t = threadIdx.x;
+    int warp = t >> 5;
     float k_inv  = __half2float(__ushort_as_half(0x1eee));
     float k_bias = __half2float(__ushort_as_half(0xc931));
     float aff = 1024.0f * k_inv + k_bias;
 
+    // Per-slice {q_s, s1, s2} for every row, staged once
+    for (int i = t; i < ksplit * M; i += NUM_THREADS)
+        sh_qs[i] = __ldcg(((const int4*) qsums) + i);
+    __syncthreads();
+
+    int col = nb256 * 256 + t;
+    for (int row = 0; row < size_m; ++row)
+    {
+        float acc = 0.0f;
+        float corr = 0.0f;
+        for (int sl0 = 0; sl0 < ksplit; sl0 += SQ_EPI_BATCH)
+        {
+            int v[SQ_EPI_BATCH];
+            int v2[SQ_EPI_BATCH];
+            #pragma unroll
+            for (int j = 0; j < SQ_EPI_BATCH; ++j)
+            {
+                int sl = sl0 + j;
+                if (sl < ksplit)
+                {
+                    const int* p = partials + (size_t) (sl * M + row) * pstride + col;
+                    v[j] = __ldcg(p);
+                    if constexpr (residual) v2[j] = __ldcg(p + size_n);
+                }
+            }
+            #pragma unroll
+            for (int j = 0; j < SQ_EPI_BATCH; ++j)
+            {
+                int sl = sl0 + j;
+                if (sl < ksplit)
+                {
+                    int4 qv = sh_qs[sl * M + row];
+                    float q_s = __int_as_float(qv.x);
+                    float suma = q_s * (float) qv.y;
+                    acc += q_s * (float) v[j];
+                    if constexpr (residual)
+                    {
+                        float q2_s = q_s * (1.0f / 254.0f);
+                        suma += q2_s * (float) qv.z;
+                        acc += q2_s * (float) v2[j];
+                    }
+                    corr += aff * suma;
+                }
+            }
+        }
+        sh_tmp[row * 256 + t] = k_inv * acc + corr;
+    }
+    __syncthreads();
+
+    int row = warp >> 1;
+    if (warp >= 2 * M || row >= size_m) return;
     int base = nb256 * 256 + (warp & 1) * 128;
     float* tmp = sh_tmp + warp * 128;
-    float acc[4] = {};
-    float corr = 0.0f;
-    for (int sl = 0; sl < ksplit; ++sl)
-    {
-        int idx = sl * M + row;
-        float q_s = qsums[4 * idx];
-        float suma = q_s * (float) ((const int*) qsums)[4 * idx + 1];
-        const int* p = partials + (size_t) idx * pstride + base;
-        #pragma unroll
-        for (int i = 0; i < 4; ++i)
-            acc[i] += q_s * (float) __ldcg(p + lane * 4 + i);
-        if constexpr (residual)
-        {
-            float q2_s = q_s * (1.0f / 254.0f);
-            suma += q2_s * (float) ((const int*) qsums)[4 * idx + 2];
-            #pragma unroll
-            for (int i = 0; i < 4; ++i)
-                acc[i] += q2_s * (float) __ldcg(p + size_n + lane * 4 + i);
-        }
-        corr += aff * suma;
-    }
-    #pragma unroll
-    for (int i = 0; i < 4; ++i)
-        tmp[lane * 4 + i] = k_inv * acc[i] + corr;
-    __syncwarp();
     if constexpr (c_fp32)
         had_ff_r_128_inner<false, true>(tmp, ((float*) C) + (size_t) row * size_n + base, svh + base, 0.088388347648f);
     else
@@ -998,8 +1027,17 @@ __host__ __device__ constexpr int gemv_int8_sq_rows_max(int M, bool residual)
     return cap < SQ_ROWS_MAX ? cap : SQ_ROWS_MAX;
 }
 
+// Resident blocks per SM the register allocation is pinned to. The launch grid is (occupancy x SMs)
+// and the k-slice decomposition (hence the per-slice activation scales, i.e. the numerics) follows
+// from the grid, so the register count must not drift with unrelated code changes. These are the
+// natural allocations of the original kernel (48 registers at m = 1, K <= 4; 64 otherwise)
+__host__ __device__ constexpr int gemv_int8_sq_min_blocks(int bits, int M, bool residual)
+{
+    return residual ? 1 : (M == 1 && bits <= 4) ? 5 : 4;
+}
+
 template <int bits, int M, bool c_fp32, bool residual, bool HALF = false>
-__global__ __launch_bounds__(NUM_THREADS)
+__global__ __launch_bounds__(NUM_THREADS, gemv_int8_sq_min_blocks(bits, M, residual))
 void exl3_gemv_int8_sq_kernel
 (
     const half* __restrict__ A,
