@@ -14,8 +14,8 @@ git ls-files -co --exclude-standard -z | grep -zv '^results/' \
 # Stamp the git state (the server copy has no .git): commit, dirty flag, hash of the uncommitted
 # diff (tracked changes + untracked file contents). bench/env.py records it in every result.
 {
-  SHA=$(git rev-parse HEAD); DIRTY=$(git status --porcelain | grep -v '^?? results/' | wc -l)
-  DIFFHASH=$( { git diff HEAD; git ls-files -o --exclude-standard -z | grep -zv '^results/' \
+  SHA=$(git rev-parse HEAD); DIRTY=$(git status --porcelain | { grep -v '^?? results/' || true; } | wc -l)
+  DIFFHASH=$( { git diff HEAD; git ls-files -o --exclude-standard -z | { grep -zv '^results/' || true; } \
       | xargs -0 -r sha256sum; } | sha256sum | cut -c1-16)
   printf '{"commit": "%s", "dirty_files": %s, "diff_hash": "%s", "synced_at": "%s"}\n' \
     "$SHA" "$DIRTY" "$DIFFHASH" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
