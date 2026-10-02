@@ -3,7 +3,7 @@
 Model-free microbench of the EXL3 linear layers at this model's real shapes, using the real quantized tensors
 loaded from the model files (one GDN layer, one full-attention layer, their MLPs, and the LM head). Each layer is
 loaded alone, called through the normal Linear.forward (so the same kernel selection as in the model), and timed
-with CUDA events. Primary number: median per-call time with L2 flushed before each call (what a decode step sees);
+with CUDA events. Primary number: trimmed-mean per-call kernel time (CUPTI records) with L2 flushed (by a 256 MB read) before each call (what a decode step sees);
 also the L2-hot back-to-back time. Reports us/call, effective weight bandwidth (cold) and TFLOP/s."""
 from __future__ import annotations
 
@@ -57,15 +57,20 @@ def _weight_bytes(inner) -> int:
 
 
 _flush_buf = None
+_flush_out = None
 
 
 def _flush_l2():
-    """Overwrite 256 MB so the next call reads its weights from DRAM (the 5090's L2 is 96 MB; in the real model
-    a layer's weights are never L2-resident on the next decode step)."""
-    global _flush_buf
+    """Evict the L2 by READING 256 MB, so the next call reads its weights from DRAM (the 5090's L2 is 96 MB; in
+    the real model a layer's weights are never L2-resident on the next decode step). A read leaves the L2 full of
+    clean lines, as in a decode step (weights are read-only). An earlier version zeroed the buffer instead, which
+    left ~96 MB of dirty lines that every timed call first had to write back: that inflated M=1 times by 10-70%
+    (out_proj K5: 30.5 vs 18.7 us) and made the cold numbers disagree with the in-model kernel times."""
+    global _flush_buf, _flush_out
     if _flush_buf is None:
-        _flush_buf = torch.empty(256 * 1024**2, dtype = torch.uint8, device = "cuda:0")
-    _flush_buf.zero_()
+        _flush_buf = torch.ones(64 * 1024**2, dtype = torch.float, device = "cuda:0")
+        _flush_out = torch.empty((), dtype = torch.float, device = "cuda:0")
+    torch.sum(_flush_buf, dim = 0, out = _flush_out)
 
 
 @torch.inference_mode()
@@ -75,15 +80,33 @@ def bench_linear(lin, m: int, iters: int) -> dict:
         lin.forward(x, {})
     torch.cuda.synchronize()
 
-    # Cold: L2 flushed before every call, each call timed with its own event pair
-    ev = [(torch.cuda.Event(enable_timing = True), torch.cuda.Event(enable_timing = True)) for _ in range(iters)]
-    for e0, e1 in ev:
+    # Cold: L2 flushed before every call. Timed from the CUPTI kernel records (torch.profiler): CUDA event pairs on
+    # this GPU/driver have ~2 us granularity and add the launch gap, too coarse for 15-40 us kernels. Per call =
+    # sum of the device durations of the kernels between two flushes (excludes inter-kernel gaps).
+    from torch.profiler import profile, ProfilerActivity
+    dev_type = torch.autograd.DeviceType.CUDA
+    _flush_l2()  # allocate the flush buffer outside the profiled region (its first kernel must be the flush)
+    with profile(activities = [ProfilerActivity.CUDA]) as prof:
         _flush_l2()
-        e0.record()
-        lin.forward(x, {})
-        e1.record()
-    torch.cuda.synchronize()
-    cold = sorted(e0.elapsed_time(e1) * 1000 for e0, e1 in ev)
+        torch.cuda.synchronize()
+        for _ in range(iters):
+            _flush_l2()
+            lin.forward(x, {})
+        torch.cuda.synchronize()
+    kev = sorted((e for e in prof.events() if e.device_type == dev_type and "Memset" not in e.name),
+                 key = lambda e: e.time_range.start)
+    flush_name = kev[0].name
+    cold, cur = [], None
+    for e in kev[1:]:
+        if e.name == flush_name:
+            if cur is not None:
+                cold.append(cur)
+            cur = 0.0
+        elif cur is not None:
+            cur += e.time_range.end - e.time_range.start
+    if cur is not None:
+        cold.append(cur)
+    cold.sort()
 
     # Hot: back-to-back calls (weights may stay L2-resident; this is the upper bound, not the decode reality)
     hot, cpu = [], []
@@ -97,10 +120,13 @@ def bench_linear(lin, m: int, iters: int) -> dict:
         cpu.append((time.perf_counter() - t0) / iters * 1e6)
         torch.cuda.synchronize()
         hot.append(e0.elapsed_time(e1) / iters * 1000)
-    us = statistics.median(cold)
+    # Primary: 10%-trimmed mean of the per-call kernel time
+    trim = len(cold) // 10
+    us = statistics.mean(cold[trim:len(cold) - trim])
     wb = _weight_bytes(lin.inner)
     return {
         "us": us,
+        "us_median": statistics.median(cold),
         "us_p10": cold[len(cold) // 10],
         "us_p90": cold[(len(cold) * 9) // 10],
         "us_hot": statistics.median(hot),

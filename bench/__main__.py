@@ -39,7 +39,7 @@ def main(argv = None) -> int:
     k = sub.add_parser("kernels", help = "model-free EXL3 linear microbench at real layer shapes")
     k.add_argument("--shapes", default = "model", help = "'model' (default)")
     k.add_argument("--m", default = "1,2,4,5,8,16,64,2048", help = "comma-separated row counts")
-    k.add_argument("--iters", type = int, default = 50)
+    k.add_argument("--iters", type = int, default = 200)
     k.add_argument("--tag", default = None)
     k.add_argument("--compare", default = None)
 
