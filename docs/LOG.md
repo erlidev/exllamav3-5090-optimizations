@@ -79,3 +79,21 @@ noise), verdict (kept / reverted / neutral), commit.
 - Harness: `bench/profile.py` prefill workload crashed on wrap-around (reused a recurrent state at position 8192;
   `--nsys` silently captured only 1 chunk) → it now recreates the state on wrap. New `bench/nsys_categories.py`
   (kernel-category breakdown of an nsys sqlite).
+
+## 2026-10-03 — 8-bit prefill GEMM numerics study (FP8 vs INT8) — see docs/research/04-prefill-gemm.md
+- Hypothesis (03 option 1): an FP8 W8A8 prefill GEMM (ninfer-style unit-scale `mxf8f6f4`) gives ~1.8–2× prefill.
+  User constraint: accuracy first. Before writing any kernel, an exact PyTorch emulation of the 8-bit formats ran on
+  every prefill EXL3 linear (`bench/prefill_numerics.py`). It measured per-layer SQNR on real activations and
+  end-to-end KL / top-1 / PPL vs the current FP16 path on 4×2048 tokens.
+- FP8 E4M3 (per-token/per-channel, MXFP8, original or rotated basis): ~31 dB SQNR, mean KL ≈ 0.05, top-1 0.93,
+  PPL +2%, i.e. ~360× the FP16-KV-cache yardstick (1.36e-4). **Rejected.**
+- INT8 in the rotated (Hadamard) basis: per-token/per-channel KL 7.9e-3. With per-128-K block scales on both sides,
+  KL 3.1e-3, top-1 0.985, PPL −0.05%. Original-basis INT8 is far worse (KL 0.18). Parity (KL 1.8e-4) needs 2-pass
+  activations + exact weights, which costs ≥ the FP16 path. Decode's existing INT8-activation GEMV (mode 2) costs
+  ~1.2e-3 KL vs FP16 GEMV (second yardstick).
+- MMA rates (`bench/mma_rate.cu`): INT8 985 TOPS = block-scaled FP8 968 = 2× FP16-acc 483 = 4× FP32-acc 242
+  (unthrottled). Plain FP8 f32-acc is half rate.
+- Decision: no FP8 path and no `sm_120a` flag change. INT8 W8A8 is left for a user decision (opt-in only). Pursue
+  accuracy-preserving FP16 GEMM speed (current `hgemm_f16acc` ~220 TFLOPS ≈ 55% of peak).
+- Side finding: `torch._scaled_mm` rowwise with fp16 output is wrong on sm_120 in torch 2.11 (bf16 output and
+  tensorwise are fine). cuBLASLt FP8 rowwise reaches 410–470 TFLOPS at our shapes.
