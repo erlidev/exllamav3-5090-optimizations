@@ -177,5 +177,11 @@ setting (`env.prefill_int8`: on/off on device 0, FP16 keep-list); `prefill_ab` l
 - `EXP=fmt,outlier,type,inst,layer,greedy,glayer python -m bench.int8_study`: emulated format / mixed-precision study;
   `glayer` writes `results/numerics/<ts>_int8_policy_l<N>.json` policy files (FP16 keep-lists for
   `EXL3_PREFILL_INT8_POLICY`). `CACHE16=1` uses an FP16 KV cache.
+- `python -m bench.recon_test [--variants 1,2]`: INT8 weight reconstruct kernels on 10 real layers: bit-identity of
+  wq / sw against the first variant (`EXL3_RECON_INT8_V=1` = original kernel, default = v2) + per-call time (07 §1).
+- INT8 toggles from 07: `EXL3_IGEMM_FO=0` (plain instead of fragment-ordered block-scale layout; producers and GEMM),
+  `EXL3_RECON_INT8_V=1` (original reconstruct kernel), `EXL3_PREFILL_INT8_WCACHE_GB=<GiB>` (opt-in resident INT8
+  weight cache, default 0; ~+0.4% prefill per GiB at 8k, costs that much VRAM). All bit-identical to the defaults.
+  `int8_study` basis `s` emulates one shared activation quantization per sibling group (gate/up, q/k/v, GDN qkv/z).
 - `bash bench/prof8k.sh TAG [ENV=...]`: nsys 8k prefill + kernel categories. `bash bench/int8_validate.sh`: the full
   validation batch of 06.

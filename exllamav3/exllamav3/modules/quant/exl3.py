@@ -89,6 +89,7 @@ class LinearEXL3:
 
         self._fused_reconstruct = None
         self._int8_shape_ok = None
+        self._int8_w = None     # (wq, sw, scale layout) kept resident by the INT8 weight cache (exl3_int8.py)
         self.bsz1_xh_args = (self.trellis.device, (1, self.in_features), self.out_dtype)
         # K is the bitrate (int, or float for the half-integer rates); the C++ side decomposes it
         self.bc = ext.BC_LinearEXL3(
@@ -105,7 +106,14 @@ class LinearEXL3:
 
     def unload(self):
         # g_tensor_cache.drop(*self.bsz1_xh_args)
-        pass
+        self._int8_drop()
+
+
+    def _int8_drop(self):
+        if self._int8_w is not None:
+            wq, sw, _ = self._int8_w
+            exl3_int8.wcache_release(wq.device, wq.numel() + sw.numel() * 4)
+            self._int8_w = None
 
 
     def get_tensors(self, key: str):
@@ -273,9 +281,16 @@ class LinearEXL3:
         # scale rows padded to whole 128-row tiles (fragment-ordered block-scale layout, see igemm_layout.cuh)
         sa = torch.empty((k // 128, (rows + 127) // 128 * 128), dtype = torch.float, device = dev)
         ext.int8_quant_act(x2, self.suh, xq, sa)
+        # The INT8 weights depend only on the trellis: resident copy if the weight cache holds one (its scale layout
+        # must match the current EXL3_IGEMM_FO setting, which experiments may toggle at runtime)
+        fo = os.environ.get("EXL3_IGEMM_FO", "1") != "0"
+        if self._int8_w is not None and self._int8_w[2] == fo:
+            return xq, sa, self._int8_w[0], self._int8_w[1]
         wq = torch.empty((n, k), dtype = torch.int8, device = dev)
         sw = torch.empty((k // 128, n), dtype = torch.float, device = dev)
         ext.reconstruct_int8h(wq, sw, self.trellis, self.svh, self.K, self.mcg, self.mul1, 0)
+        if self._int8_w is None and exl3_int8.wcache_reserve(dev, wq.numel() + sw.numel() * 4):
+            self._int8_w = (wq, sw, fo)
         return xq, sa, wq, sw
 
 
@@ -349,6 +364,7 @@ class LinearEXL3:
     def swap_cpu(self):
         if self.swap_device is not None:
             return
+        self._int8_drop()
         self.swap_device = self.trellis.device
         if self.su is not None: self.su = self.su.cpu()
         if self.sv is not None: self.sv = self.sv.cpu()

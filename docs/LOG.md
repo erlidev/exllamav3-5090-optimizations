@@ -241,3 +241,16 @@ noise), verdict (kept / reverted / neutral), commit.
   DRAM-bound (gdn.z fp16: plain reconstruct 24.5 µs vs both-sides Hadamard 51.7 µs) → ~+25 ms per 8k, vs ~35 ms saved
   (act_mul 25.5 + ~25% of the 40 ms quant). Net < 1% before the power-cap discount, plus a new reconstruct variant,
   cross-module sibling plumbing and a single-A SwiGLU kernel. Stopped here (task rule: < ~1%).
+
+## 2026-10-03 — opt-in resident INT8 weight cache (07 §4, `EXL3_PREFILL_INT8_WCACHE_GB`, default off)
+- Question (06 §6.3): reuse INT8 weights across chunks if VRAM allows. Production config (153,600-token 8-bit cache,
+  MTP draft) after an 8k prefill: 20.2 GB allocated (peak 20.6), **~10.0 GB free** of 31.4 GB
+  (`results/scratch/vram_check.py`). INT8 weights of all 401 prefill linears: 22.7 GB, so only a subset fits.
+- Built: `EXL3_PREFILL_INT8_WCACHE_GB=<GiB>` (exl3_int8.py budget per device; `set_wcache_budget()` at runtime):
+  linears claim the budget in first-use order and keep their (wq, sw) resident; a cached linear skips its per-chunk
+  reconstruct in every later chunk and request. Released on unload / CPU swap; invalidated if the scale layout
+  toggle changes. Bit-identical (chunk_numerics 16k with 8 GB vs saved reference: bit-exact; correctness --strict PASS
+  with and without). Default 0: no VRAM or behaviour change unless set.
+- Paired ABAB vs 0 (3 rounds, bench cache 40k): 4 GB +1.7 / +1.7 / +1.3% at 2k / 8k / 32k; 8 GB +3.3 / +3.3 / +2.7%
+  (7,030 / 6,654 / 5,521 tok/s), 128k +1.4% (2 rounds). ≈ +0.4% per GiB at 8k; peak allocation + exactly the budget.
+- Production budget (e.g. 6–8 GB of the ~10 GB headroom) is a user decision (VRAM for other uses / safety margin).
