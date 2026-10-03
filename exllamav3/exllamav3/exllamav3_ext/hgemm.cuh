@@ -33,3 +33,10 @@ bool hgemm_f16acc_try(const at::Tensor& a, const at::Tensor& b, at::Tensor& c);
 void hgemm_f16acc(at::Tensor a, at::Tensor b, at::Tensor c);
 int hgemm_f16acc_status(int device);
 void hgemm_recon(at::Tensor a, at::Tensor b, at::Tensor c);
+
+// TMA + warp-specialized fp16-accumulator GEMM (hgemm_tma.cu), compute capability 12.x: same per-element
+// arithmetic as hgemm_f16acc (bit-identical), faster operand delivery. hgemm_tma_try returns false when the
+// device/shape is not covered (EXL3_HGEMM_TMA=0 disables); hgemm_tma forces a configuration (benchmarks).
+#define HGEMM_TMA_MIN_ROWS 256
+bool hgemm_tma_try(const at::Tensor& a, const at::Tensor& b, at::Tensor& c);
+bool hgemm_tma(at::Tensor a, at::Tensor b, at::Tensor c, int64_t cfg);

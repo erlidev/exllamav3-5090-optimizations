@@ -562,6 +562,7 @@ int hgemm_f16acc_status(int device)
 // Reconstruct-path GEMM: the fp16-accumulator kernel where it pays, else cuBLAS
 void hgemm_recon(at::Tensor a, at::Tensor b, at::Tensor c)
 {
+    if (hgemm_tma_try(a, b, c)) return;
     if (hgemm_f16acc_try(a, b, c)) return;
     hgemm(a, b, c);
 }

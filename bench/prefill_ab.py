@@ -1,0 +1,28 @@
+"""Prefill-only measurement for quick A/B runs (env toggles are read per process):
+`python -m bench.prefill_ab [--lengths 2048,8192,32768] [--reps 3] [--tag T]` -> one JSON line on stdout."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+
+from . import measure
+from .model import load
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lengths", default = "2048,8192,32768")
+    ap.add_argument("--reps", type = int, default = 3)
+    ap.add_argument("--tag", default = "")
+    ap.add_argument("--cache", type = int, default = 0)
+    args = ap.parse_args()
+    lengths = [int(x) for x in args.lengths.split(",")]
+    L = load(cache_size = args.cache or max(40960, max(lengths) + 2048), mtp = False)
+    r = measure.measure_prefill(L, lengths, args.reps)
+    env = {k: v for k, v in os.environ.items() if k.startswith("EXL3")}
+    print("PREFILL " + json.dumps({"tag": args.tag, "env": env, "result": r}, default = str))
+
+
+if __name__ == "__main__":
+    main()
