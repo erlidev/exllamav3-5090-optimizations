@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <cuda_fp16.h>
 #include "norm.cuh"
 #include "graph.cuh"
@@ -498,8 +499,10 @@ void rms_norm_res_in
 }
 
 
+// num_threads == 32 ("small", dim <= 256): one warp per row; a block may hold several rows (one per warp, each with
+// exactly the single-warp arithmetic), see GNORM_ROWS_PER_BLOCK
 template <int num_threads, typename output_t, typename weight_t, typename gate_t>
-__global__ __launch_bounds__(num_threads)
+__global__ __launch_bounds__(num_threads == 32 ? 256 : num_threads)
 void gated_rms_norm_kernel
 (
     const bfloat16* __restrict__ x,
@@ -527,6 +530,12 @@ void gated_rms_norm_kernel
     int warp_id = threadIdx.x / 32;
     int lane_id = threadIdx.x % 32;
     int row = blockIdx.x;
+    if constexpr (num_threads == 32)
+    {
+        t = lane_id;
+        row = blockIdx.x * (blockDim.x / 32) + warp_id;
+        if (row >= rows) return;
+    }
     const size_t row_off = (size_t) row * dim;   // 64-bit: rows * dim can exceed 2^31 elements
 
     int columns = dim / 4;
@@ -644,8 +653,12 @@ void gated_rms_norm_gr
 
     bool small = (dim <= 256);
 
-    dim3 blockDim(small ? 32 : NUM_THREADS, 1, 1);
-    dim3 gridDim(rows, 1, 1);
+    // Small rows: pack 8 rows (warps) per block for long inputs (prefill); one-warp blocks reach only ~1 TB/s on
+    // sm_120. Per-row arithmetic is unchanged (bit-identical). EXL3_GNORM_ROWS=1 restores one row per block
+    static const int rpb_env = [] { const char* e = std::getenv("EXL3_GNORM_ROWS"); return e ? std::atoi(e) : 8; }();
+    const int rpb = (small && rows >= 4096 && rpb_env >= 1 && rpb_env <= 8) ? rpb_env : 1;
+    dim3 blockDim(small ? 32 * rpb : NUM_THREADS, 1, 1);
+    dim3 gridDim((rows + rpb - 1) / rpb, 1, 1);
 
     auto tx = x.dtype();
     auto tw = w.dtype();
