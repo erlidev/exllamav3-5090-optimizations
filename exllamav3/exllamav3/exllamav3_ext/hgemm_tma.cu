@@ -25,8 +25,10 @@
 #include "util.h"
 #include "util.cuh"
 #include "cuda_drv.h"
+#include "gemm_epilogue.cuh"
 #include "quant/exl3_devctx.cuh"
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -104,6 +106,10 @@ __device__ __forceinline__ void tma_load_2d(uint32_t dst, const CUtensorMap* map
         "cp.async.bulk.tensor.2d.shared::cta.global.tile.mbarrier::complete_tx::bytes [%0], [%1, {%2, %3}], [%4];"
         :: "r"(dst), "l"(map), "r"(c0), "r"(c1), "r"(bar) : "memory");
 }
+__device__ __forceinline__ void bulk_prefetch_l2(const void* p, uint32_t bytes)
+{
+    asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" :: "l"(p), "r"(bytes) : "memory");
+}
 __device__ __forceinline__ void ldsm_x4(uint32_t* r, uint32_t addr)
 {
     asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];\n"
@@ -135,14 +141,20 @@ __device__ __forceinline__ void add_half_pair(float& a, float& b, uint32_t h)
 
 #endif
 
-template <class C, bool OUT_F32>
+// Epilogues: see gemm_epilogue.cuh (EPI_F16 / EPI_F32 / EPI_F32_ADD residual add / EPI_SWIGLU gate+up pairs)
+using namespace gemm_epi;
+
+template <class C, int EPI>
 __global__ void __launch_bounds__(C::THREADS, 1)
 gemm_kernel
 (
     const __grid_constant__ CUtensorMap tm_a,
     const __grid_constant__ CUtensorMap tm_b,
+    const __grid_constant__ CUtensorMap tm_b2,
     void* __restrict__ out,
-    int M, int N, int K, int ldc
+    int M, int N, int K, int ldc,
+    float act_limit,
+    int c_prefetch_kt           // EPI_F32_ADD: k-tile at which the producer prefetches the C tile into L2 (-1 = off)
 )
 {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
@@ -154,9 +166,11 @@ gemm_kernel
     const uint32_t bar_full = base + STAGES * C::STAGE_BYTES;
     const uint32_t bar_empty = bar_full + STAGES * 8;
 
+    static_assert(EPI != EPI_SWIGLU || (C::B_BOXES == 2 && C::WARPS_N % 2 == 0), "SwiGLU epilogue: 64 gate + 64 up columns");
+    constexpr int BN_OUT = EPI == EPI_SWIGLU ? BN / 2 : BN;   // output (and per-weight) columns per CTA
     const int m_tiles = (M + BM - 1) / BM;
     const int m0 = (blockIdx.x % m_tiles) * BM;
-    const int n0 = (blockIdx.x / m_tiles) * BN;
+    const int n0 = (blockIdx.x / m_tiles) * BN_OUT;
     const int KT = K / BK;
     const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31;
 
@@ -180,13 +194,32 @@ gemm_kernel
             for (int kt = 0; kt < KT; ++kt)
             {
                 const int s = kt % STAGES;
+                if constexpr (EPI == EPI_F32_ADD)
+                {
+                    // The epilogue reads C (the residual) after the mainloop; with one CTA per SM that load latency
+                    // is exposed, so pull the tile into L2 shortly before the end (rows are 4 * BN contiguous bytes)
+                    if (kt == c_prefetch_kt)
+                    {
+                        const int rows = min(BM, M - m0);
+                        for (int r = 0; r < rows; ++r)
+                            bulk_prefetch_l2(reinterpret_cast<const float*>(out) + (long long) (m0 + r) * ldc + n0, BN * 4);
+                    }
+                }
                 mbar_wait(bar_empty + 8 * s, ((kt / STAGES) & 1) ^ 1);
                 mbar_expect_tx(bar_full + 8 * s, C::STAGE_BYTES);
                 const uint32_t sa = base + s * C::STAGE_BYTES;
                 tma_load_2d(sa, &tm_a, kt * BK, m0, bar_full + 8 * s);
-                #pragma unroll
-                for (int b = 0; b < C::B_BOXES; ++b)
-                    tma_load_2d(sa + C::A_BYTES + b * C::B_BOX_BYTES, &tm_b, n0 + b * 64, kt * BK, bar_full + 8 * s);
+                if constexpr (EPI == EPI_SWIGLU)
+                {
+                    tma_load_2d(sa + C::A_BYTES, &tm_b, n0, kt * BK, bar_full + 8 * s);
+                    tma_load_2d(sa + C::A_BYTES + C::B_BOX_BYTES, &tm_b2, n0, kt * BK, bar_full + 8 * s);
+                }
+                else
+                {
+                    #pragma unroll
+                    for (int b = 0; b < C::B_BOXES; ++b)
+                        tma_load_2d(sa + C::A_BYTES + b * C::B_BOX_BYTES, &tm_b, n0 + b * 64, kt * BK, bar_full + 8 * s);
+                }
             }
         }
         return;
@@ -254,6 +287,51 @@ gemm_kernel
     }
 
     const int g = lane >> 2, t = lane & 3;
+
+    if constexpr (EPI == EPI_SWIGLU)
+    {
+        // Gate warps (left half of the warp grid) hand their fp16-rounded tile to the up warps through shared memory
+        // (the stage ring is idle: every TMA write completed before the consumers' last full-barrier wait, and the
+        // named barrier orders the last ldmatrix reads of all consumer warps before the overwrite)
+        using Stage = SwigluStage<BN_OUT>;
+        static_assert(Stage::bytes(BM) <= C::STAGES * C::STAGE_BYTES, "SwiGLU staging");
+        uint32_t* xs = reinterpret_cast<uint32_t*>(smem_raw + (base - smem_u32(smem_raw)));
+        const bool gate_warp = wn < C::WARPS_N / 2;
+        const int pc = (wn % (C::WARPS_N / 2)) * WN;
+        asm volatile("bar.sync 1, %0;" :: "n"(C::CWARPS * 32) : "memory");
+        if (gate_warp)
+        {
+            #pragma unroll
+            for (int i = 0; i < MT; ++i)
+                #pragma unroll
+                for (int j = 0; j < NT; ++j)
+                    #pragma unroll
+                    for (int h = 0; h < 2; ++h)
+                        swiglu_stage_put<BN_OUT>(xs, wm * WM + i * 16 + g + h * 8, pc + j * 8 + t * 2,
+                                                 acc[i][j][h * 2], acc[i][j][h * 2 + 1]);
+        }
+        asm volatile("bar.sync 1, %0;" :: "n"(C::CWARPS * 32) : "memory");
+        if (!gate_warp)
+        {
+            #pragma unroll
+            for (int i = 0; i < MT; ++i)
+                #pragma unroll
+                for (int j = 0; j < NT; ++j)
+                    #pragma unroll
+                    for (int h = 0; h < 2; ++h)
+                    {
+                        const int r = wm * WM + i * 16 + g + h * 8;
+                        const int row = m0 + r;
+                        if (row >= M) continue;
+                        const int c = pc + j * 8 + t * 2;
+                        const half2 u2 = __floats2half2_rn(acc[i][j][h * 2], acc[i][j][h * 2 + 1]);
+                        half* p = reinterpret_cast<half*>(out) + (long long) row * ldc + n0 + c;
+                        *reinterpret_cast<half2*>(p) = swiglu_pair(swiglu_stage_get<BN_OUT>(xs, r, c), u2, act_limit);
+                    }
+        }
+        return;
+    }
+
     #pragma unroll
     for (int i = 0; i < MT; ++i)
         #pragma unroll
@@ -266,16 +344,8 @@ gemm_kernel
                 const int row = m0 + wm * WM + i * 16 + g + h * 8;
                 if (row >= M) continue;
                 const float v0 = acc[i][j][h * 2], v1 = acc[i][j][h * 2 + 1];
-                if constexpr (OUT_F32)
-                {
-                    float* c = reinterpret_cast<float*>(out) + (long long) row * ldc + col;
-                    *reinterpret_cast<float2*>(c) = make_float2(v0, v1);
-                }
-                else
-                {
-                    half* c = reinterpret_cast<half*>(out) + (long long) row * ldc + col;
-                    *reinterpret_cast<half2*>(c) = __floats2half2_rn(v0, v1);
-                }
+                char* c = reinterpret_cast<char*>(out) + ((long long) row * ldc + col) * (EPI == EPI_F16 ? 2 : 4);
+                epi_store_pair<EPI>(c, v0, v1);
             }
         }
 #endif
@@ -306,15 +376,19 @@ static CUtensorMap make_map(const void* ptr, uint64_t inner, uint64_t outer, uin
 }
 
 template <class C>
-static bool covered(const at::Tensor& a, const at::Tensor& b, const at::Tensor& c)
+static bool covered(const at::Tensor& a, const at::Tensor& b, const at::Tensor& c, int epi = -1)
 {
     if (!a.is_cuda() || a.device() != b.device() || a.device() != c.device()) return false;
     if (a.dtype() != at::kHalf || b.dtype() != at::kHalf) return false;
     if (c.dtype() != at::kHalf && c.dtype() != at::kFloat) return false;
+    if (epi == EPI_F32_ADD && c.dtype() != at::kFloat) return false;
+    if (epi == EPI_F32_ADD && (((uintptr_t) c.data_ptr() & 15) || c.stride(0) % 4)) return false;  // bulk L2 prefetch
+    if (epi == EPI_SWIGLU && c.dtype() != at::kHalf) return false;
     if (a.dim() != 2 || b.dim() != 2 || c.dim() != 2) return false;
     int64_t M = a.size(0), K = a.size(1), N = b.size(1);
+    const int bn = epi == EPI_SWIGLU ? C::BN / 2 : C::BN;
     if (b.size(0) != K || c.size(0) != M || c.size(1) != N) return false;
-    if (M < 1 || K < C::BK || K % C::BK != 0 || N % C::BN != 0) return false;
+    if (M < 1 || K < C::BK || K % C::BK != 0 || N % bn != 0) return false;
     if (M > std::numeric_limits<int>::max() / 2 || K > std::numeric_limits<int>::max() / 2 ||
         N > std::numeric_limits<int>::max() / 2) return false;
     if (a.stride(1) != 1 || b.stride(1) != 1 || c.stride(1) != 1) return false;
@@ -326,10 +400,11 @@ static bool covered(const at::Tensor& a, const at::Tensor& b, const at::Tensor& 
     return true;
 }
 
-template <class C, bool OUT_F32>
-static void launch(const at::Tensor& a, const at::Tensor& b, const at::Tensor& c, cudaStream_t stream)
+template <class C, int EPI>
+static void launch(const at::Tensor& a, const at::Tensor& b, const at::Tensor* b2, const at::Tensor& c,
+                   float act_limit, cudaStream_t stream)
 {
-    auto kern = gemm_kernel<C, OUT_F32>;
+    auto kern = gemm_kernel<C, EPI>;
     static std::once_flag attr_set[MAX_DEVICES];
     const int device = a.device().index();
     TORCH_CHECK(device >= 0 && device < MAX_DEVICES, "hgemm_tma: device index");
@@ -341,8 +416,15 @@ static void launch(const at::Tensor& a, const at::Tensor& b, const at::Tensor& c
     const CUtensorMap tm_a = make_map(a.data_ptr(), K, M, (uint64_t) K * 2, C::BK, C::BM,
                                       C::BK == 64 ? CU_TENSOR_MAP_SWIZZLE_128B : CU_TENSOR_MAP_SWIZZLE_64B);
     const CUtensorMap tm_b = make_map(b.data_ptr(), N, K, (uint64_t) N * 2, 64, C::BK, CU_TENSOR_MAP_SWIZZLE_128B);
-    const int grid = ((M + C::BM - 1) / C::BM) * (N / C::BN);
-    kern<<<grid, C::THREADS, C::SMEM_BYTES, stream>>>(tm_a, tm_b, c.data_ptr(), M, N, K, (int) c.stride(0));
+    const CUtensorMap tm_b2 = b2 ? make_map(b2->data_ptr(), N, K, (uint64_t) N * 2, 64, C::BK, CU_TENSOR_MAP_SWIZZLE_128B)
+                                 : tm_b;
+    const int bn = EPI == EPI_SWIGLU ? C::BN / 2 : C::BN;
+    const int grid = ((M + C::BM - 1) / C::BM) * (N / bn);
+    // EXL3_HGEMM_TMA_RESID_PF=<n>: prefetch the residual tile n k-tiles before the end (default 8, 0 = off)
+    static const int pf = [] { const char* e = std::getenv("EXL3_HGEMM_TMA_RESID_PF"); return e ? std::atoi(e) : 8; }();
+    const int c_prefetch_kt = (EPI == EPI_F32_ADD && pf > 0) ? std::max(0, K / C::BK - pf) : -1;
+    kern<<<grid, C::THREADS, C::SMEM_BYTES, stream>>>(tm_a, tm_b, tm_b2, c.data_ptr(), M, N, K, (int) c.stride(0),
+                                                      act_limit, c_prefetch_kt);
     cuda_check(cudaPeekAtLastError());
 }
 
@@ -350,8 +432,8 @@ template <class C>
 static bool try_cfg(const at::Tensor& a, const at::Tensor& b, const at::Tensor& c, cudaStream_t stream)
 {
     if (!covered<C>(a, b, c)) return false;
-    if (c.dtype() == at::kFloat) launch<C, true>(a, b, c, stream);
-    else launch<C, false>(a, b, c, stream);
+    if (c.dtype() == at::kFloat) launch<C, EPI_F32>(a, b, nullptr, c, 0.0f, stream);
+    else launch<C, EPI_F16>(a, b, nullptr, c, 0.0f, stream);
     return true;
 }
 
@@ -402,6 +484,37 @@ bool hgemm_tma_try(const at::Tensor& a, const at::Tensor& b, at::Tensor& c)
     const at::cuda::OptionalCUDAGuard device_guard(a.device());
     cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
     return tmagemm::run_cfg(tmagemm::pick_cfg(a, b), a, b, c, stream);
+}
+
+// Fused-epilogue GEMMs on the default 128x128x64 configuration (sm_120 only; false = not covered, the caller falls
+// back to the unfused ops, which give identical results):
+//   epi 2: c (fp32) += a @ b                      (residual add; EXL3_HGEMM_TMA_RESID=0 disables)
+//   epi 3: c (fp16)  = silu(a @ b) * (a @ b2)     (gate/up SwiGLU, act_mul_kernel_h numerics; EXL3_HGEMM_TMA_SWIGLU=0)
+bool hgemm_tma_epi(at::Tensor a, at::Tensor b, c10::optional<at::Tensor> b2, at::Tensor c, int64_t epi, double act_limit)
+{
+    using C = tmagemm::Cfg6;
+    static const bool resid_on = [] { const char* e = std::getenv("EXL3_HGEMM_TMA_RESID"); return !e || std::atoi(e); }();
+    static const bool swiglu_on = [] { const char* e = std::getenv("EXL3_HGEMM_TMA_SWIGLU"); return !e || std::atoi(e); }();
+    if (epi == tmagemm::EPI_F32_ADD ? !resid_on : epi == tmagemm::EPI_SWIGLU ? !swiglu_on : true) return false;
+    if (!a.is_cuda() || !tmagemm::enabled(a.device().index())) return false;
+    if (a.dim() != 2 || a.size(0) < HGEMM_TMA_MIN_ROWS) return false;
+    if (!hgemm_f16acc_status(a.device().index())) return false;
+    if (!tmagemm::covered<C>(a, b, c, (int) epi)) return false;
+    // Same fill condition as the plain path (pick_cfg), counted in 128x128 CTA tiles
+    const int64_t ctas = (a.size(0) + 127) / 128 * (b.size(1) * (epi == tmagemm::EPI_SWIGLU ? 2 : 1) / 128);
+    if (ctas < 128) return false;
+    if (epi == tmagemm::EPI_SWIGLU)
+    {
+        if (!b2.has_value() || !b2->is_cuda() || b2->device() != b.device() || b2->dtype() != at::kHalf ||
+            b2->sizes() != b.sizes() || b2->strides() != b.strides() || ((uintptr_t) b2->data_ptr() & 15)) return false;
+    }
+    const at::cuda::OptionalCUDAGuard device_guard(a.device());
+    cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
+    if (epi == tmagemm::EPI_SWIGLU)
+        tmagemm::launch<C, tmagemm::EPI_SWIGLU>(a, b, &b2.value(), c, (float) act_limit, stream);
+    else
+        tmagemm::launch<C, tmagemm::EPI_F32_ADD>(a, b, nullptr, c, 0.0f, stream);
+    return true;
 }
 
 // Forced entry point (tests / benchmarks): returns false if the configuration doesn't cover the shape

@@ -12,6 +12,9 @@ MAX_RECONSTRUCT_SLICE_N = 32768
 RECONSTRUCT_SLICE_GRANULARITY_N = 128
 
 no_fused_reconstruct = os.environ.get("EXL3_NO_FUSED_RECONSTRUCT", "0") != "0"
+# Fused prefill GEMM epilogues (SwiGLU into gate/up); results are bit-identical either way. EXL3_PREFILL_EPI=0
+# disables them
+prefill_epi = os.environ.get("EXL3_PREFILL_EPI", "1") != "0"
 
 class LinearEXL3:
 
@@ -221,6 +224,42 @@ class LinearEXL3:
         if self.bias is not None:
             y += self.bias
         return y
+
+
+    def epi_eligible(self, rows: int) -> bool:
+        """True if a prefill GEMM of `rows` rows takes the fused original-basis reconstruct path with one
+        whole-matrix weight, the precondition for the fused epilogues (forward_swiglu)"""
+        if not prefill_epi or self.bias is not None or self.config.infer_params.no_reconstruct:
+            return False
+        if self._fused_reconstruct is None:
+            self._fused_reconstruct = (
+                self.in_features % 128 == 0 and self.out_features % 128 == 0
+                and not no_fused_reconstruct
+            )
+        return self._fused_reconstruct and rows >= 1024 and self.out_features <= MAX_RECONSTRUCT_SLICE_N
+
+
+    def _reconstruct_full_had(self) -> torch.Tensor:
+        w = torch.empty((self.in_features, self.out_features), dtype = torch.half, device = self.trellis.device)
+        ext.reconstruct_had_slice(w, self.trellis, self.suh, self.svh, self.K, self.mcg, self.mul1, 0)
+        return w
+
+
+    def forward_swiglu(self, up: LinearEXL3, x: torch.Tensor, act_limit: float) -> torch.Tensor:
+        """silu(x @ W_self) * (x @ W_up) in fp16 (self = gate) with SwiGLU in the GEMM epilogue when the kernel
+        covers it; bit-identical to two fp16 reconstruct_hgemm calls + ext.silu_mul. Requires epi_eligible(rows)
+        on both linears."""
+        rows = x.numel() // x.shape[-1]
+        x2 = x.view(rows, self.in_features)
+        wg = self._reconstruct_full_had()
+        wu = up._reconstruct_full_had()
+        z = torch.empty((rows, self.out_features), dtype = torch.half, device = x.device)
+        if not ext.hgemm_tma_epi(x2, wg, wu, z, 3, act_limit):
+            u = torch.empty_like(z)
+            ext.hgemm_recon(x2, wg, z)
+            ext.hgemm_recon(x2, wu, u)
+            ext.silu_mul(z, u, z, act_limit)
+        return z.view(x.shape[:-1] + (self.out_features,))
 
 
     def _reconstruct_inner(self, w: torch.Tensor, n_start: int):
