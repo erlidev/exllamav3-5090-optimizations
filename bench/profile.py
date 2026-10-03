@@ -159,7 +159,10 @@ def wl_prefill(L, context: int):
     def step():
         p = st["pos"]
         if p + CHUNK_SIZE > cache.max_num_tokens:
+            # Wrap to the start: the recurrent state must restart with it (its position must match past_len)
             p = st["pos"] = context
+            st["state"][0].free()
+            st["state"] = [cache.get_test_state(context)]
         model.prefill(ids_all[:, p: p + CHUNK_SIZE], {
             "attn_mode": "flash_attn", "cache": cache, "past_len": p, "batch_shape": (1, cache.max_num_tokens),
             "recurrent_states": st["state"]})
