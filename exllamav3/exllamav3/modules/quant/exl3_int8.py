@@ -14,6 +14,11 @@ Environment:
                             Unset = DEFAULT_FP16 below; "none" = everything INT8
   EXL3_PREFILL_INT8_POLICY  path to a JSON policy file {"fp16": [regex, ...]} (e.g. a sensitivity ranking produced by
                             the fork's bench/int8_study.py); its patterns are added to the FP16 list
+  EXL3_PREFILL_INT8_WCACHE_GB
+                            VRAM budget (GiB, per device) for keeping INT8-reconstructed weights resident across prefill
+                            chunks and requests (default 0 = off). Linears claim the budget in first-use order; a cached
+                            linear skips its per-chunk reconstruct (bit-identical: the INT8 weights are a deterministic
+                            function of the trellis). Costs that much VRAM for as long as the model is loaded.
 """
 from __future__ import annotations
 
@@ -81,10 +86,44 @@ def int8_for_key(key: str | None) -> bool:
     return not any(p.search(k) for p in _fp16_patterns)
 
 
+def _parse_wcache() -> int:
+    try:
+        return int(float(os.environ.get("EXL3_PREFILL_INT8_WCACHE_GB", "0")) * 1024**3)
+    except ValueError:
+        return 0
+
+
+_wcache_budget = _parse_wcache()
+_wcache_used: dict[int, int] = {}
+
+
+def set_wcache_budget(gib: float | None):
+    """Runtime override of the INT8 weight cache budget (None = back to the environment). Already cached weights stay
+    until their linears unload."""
+    global _wcache_budget
+    _wcache_budget = _parse_wcache() if gib is None else int(gib * 1024**3)
+
+
+def wcache_reserve(device: torch.device, nbytes: int) -> bool:
+    idx = device.index if device.index is not None else torch.cuda.current_device()
+    used = _wcache_used.get(idx, 0)
+    if used + nbytes > _wcache_budget:
+        return False
+    _wcache_used[idx] = used + nbytes
+    return True
+
+
+def wcache_release(device: torch.device, nbytes: int):
+    idx = device.index if device.index is not None else torch.cuda.current_device()
+    _wcache_used[idx] = max(0, _wcache_used.get(idx, 0) - nbytes)
+
+
 def describe() -> dict:
     """Effective setting (recorded by the benchmark harness)"""
     return {
         "env_on": _env_on(),
         "override": _enabled_override,
         "fp16_patterns": [p.pattern for p in _fp16_patterns],
+        "wcache_budget_gb": round(_wcache_budget / 1024**3, 3),
+        "wcache_used_gb": {k: round(v / 1024**3, 3) for k, v in _wcache_used.items()},
     }
