@@ -1,0 +1,108 @@
+400 prefill linears, 48.7 GFLOP/token; types: ['linear_attn.in_proj_qkv', 'linear_attn.in_proj_z', 'linear_attn.out_proj', 'mlp.down_proj', 'mlp.gate_proj', 'mlp.up_proj', 'self_attn.k_proj', 'self_attn.o_proj', 'self_attn.q_proj', 'self_attn.v_proj']
+  [fmt] window 0 done (9 policies, 33 s)
+  [fmt] window 40000 done (9 policies, 66 s)
+  [fmt] window 80000 done (9 policies, 99 s)
+  [fmt] window 120000 done (9 policies, 132 s)
+
+All-INT8 formats (4 x 2048)
+policy                                          meanKL    p99KL    maxKL    top1      PPL   dPPL%
+r:i8b128:i8b128                               3.11e-03   0.0363   0.1837  0.9851   2.7931  -0.048
+h:i8b128:i8b128                               3.03e-03   0.0328   0.2064  0.9865   2.8007  +0.222
+h:i8b64:i8b128                                2.98e-03   0.0332   0.7001  0.9866   2.7986  +0.146
+h:i8b128:i8b64                                2.80e-03   0.0316   0.1246  0.9858   2.8026  +0.289
+h:i8b64:i8b64                                 2.61e-03   0.0296   0.1314  0.9849   2.8000  +0.197
+h:i8b32:i8b128                                2.65e-03   0.0296   0.1282  0.9865   2.8014  +0.248
+h:i8b128:i8c                                  4.63e-03   0.0512   0.3331  0.9784   2.7949  +0.015
+h:f16:i8b128                                  1.79e-03   0.0204   0.0880  0.9891   2.7988  +0.155
+h:i8b128:f16                                  1.51e-03   0.0178   0.0940  0.9891   2.7944  -0.002
+  [outlier] window 0 done (8 policies, 30 s)
+  [outlier] window 40000 done (8 policies, 61 s)
+  [outlier] window 80000 done (8 policies, 91 s)
+  [outlier] window 120000 done (8 policies, 122 s)
+
+Outlier channels kept FP16 (4 x 2048)
+policy                                          meanKL    p99KL    maxKL    top1      PPL   dPPL%
+o:i8b128:i8b128                               9.30e-03   0.1038   1.1261  0.9681   2.8003  +0.208
+o:i8b128:i8b128:ok32                          5.26e-03   0.0602   0.1722  0.9778   2.8002  +0.204
+o:i8b128:i8b128:ok128                         4.59e-03   0.0518   0.2411  0.9805   2.7954  +0.032
+o:i8b128:i8b128:ok512                         3.61e-03   0.0410   0.2467  0.9799   2.8037  +0.331
+o:i8t:i8c:ok128                               3.50e-02   0.3972   1.9581  0.9458   2.8266  +1.148
+h:i8b128:i8b128:ok32                          2.91e-03   0.0333   0.1698  0.9855   2.7987  +0.151
+h:i8b128:i8b128:ok128                         2.80e-03   0.0310   0.1146  0.9863   2.7988  +0.153
+h:i8b128:i8b128:ok512                         2.53e-03   0.0289   0.1460  0.9854   2.7988  +0.155
+  [type] window 0 done (30 policies, 27 s)
+  [type] window 40000 done (30 policies, 54 s)
+  [type] window 80000 done (30 policies, 81 s)
+  [type] window 120000 done (30 policies, 107 s)
+
+Only one layer type INT8
+policy                                          meanKL    p99KL    maxKL    top1      PPL   dPPL%
+linear_attn.in_proj_qkv|h:i8b128:i8b128       4.34e-04   0.0049   0.0213  0.9944   2.7927  -0.065
+linear_attn.in_proj_z|h:i8b128:i8b128         4.23e-04   0.0049   0.0178  0.9934   2.7966  +0.076
+linear_attn.out_proj|h:i8b128:i8b128          4.06e-04   0.0046   0.0322  0.9944   2.7942  -0.010
+mlp.down_proj|h:i8b128:i8b128                 8.03e-04   0.0084   0.0351  0.9923   2.7957  +0.042
+mlp.gate_proj|h:i8b128:i8b128                 8.18e-04   0.0089   0.0856  0.9932   2.7949  +0.016
+mlp.up_proj|h:i8b128:i8b128                   7.56e-04   0.0092   0.0410  0.9929   2.7953  +0.030
+self_attn.k_proj|h:i8b128:i8b128              1.68e-04   0.0019   0.0075  0.9972   2.7941  -0.014
+self_attn.o_proj|h:i8b128:i8b128              2.11e-04   0.0023   0.0081  0.9961   2.7940  -0.019
+self_attn.q_proj|h:i8b128:i8b128              2.09e-04   0.0024   0.0079  0.9966   2.7942  -0.009
+self_attn.v_proj|h:i8b128:i8b128              1.90e-04   0.0021   0.0170  0.9957   2.7941  -0.014
+linear_attn.in_proj_qkv|h:i8b64:i8b64         4.11e-04   0.0045   0.0322  0.9940   2.7932  -0.046
+linear_attn.in_proj_z|h:i8b64:i8b64           3.92e-04   0.0045   0.0295  0.9946   2.7964  +0.067
+linear_attn.out_proj|h:i8b64:i8b64            3.56e-04   0.0039   0.0253  0.9950   2.7951  +0.022
+mlp.down_proj|h:i8b64:i8b64                   7.50e-04   0.0082   0.0680  0.9937   2.7969  +0.086
+mlp.gate_proj|h:i8b64:i8b64                   7.12e-04   0.0079   0.0427  0.9929   2.7959  +0.051
+mlp.up_proj|h:i8b64:i8b64                     6.88e-04   0.0078   0.0442  0.9932   2.7936  -0.033
+self_attn.k_proj|h:i8b64:i8b64                1.66e-04   0.0019   0.0081  0.9972   2.7948  +0.011
+self_attn.o_proj|h:i8b64:i8b64                2.00e-04   0.0022   0.0121  0.9963   2.7948  +0.010
+self_attn.q_proj|h:i8b64:i8b64                2.00e-04   0.0022   0.0145  0.9961   2.7944  -0.004
+self_attn.v_proj|h:i8b64:i8b64                1.81e-04   0.0021   0.0079  0.9963   2.7944  -0.002
+linear_attn.in_proj_qkv|h:i8b64:i8b128        4.31e-04   0.0050   0.0213  0.9946   2.7927  -0.063
+linear_attn.in_proj_z|h:i8b64:i8b128          4.19e-04   0.0048   0.0239  0.9950   2.7954  +0.032
+linear_attn.out_proj|h:i8b64:i8b128           3.96e-04   0.0045   0.0326  0.9944   2.7953  +0.030
+mlp.down_proj|h:i8b64:i8b128                  7.71e-04   0.0086   0.0345  0.9922   2.7966  +0.076
+mlp.gate_proj|h:i8b64:i8b128                  7.63e-04   0.0086   0.0463  0.9929   2.7955  +0.035
+mlp.up_proj|h:i8b64:i8b128                    7.11e-04   0.0080   0.0318  0.9939   2.7951  +0.023
+self_attn.k_proj|h:i8b64:i8b128               1.71e-04   0.0019   0.0079  0.9973   2.7933  -0.044
+self_attn.o_proj|h:i8b64:i8b128               2.08e-04   0.0021   0.0234  0.9966   2.7936  -0.032
+self_attn.q_proj|h:i8b64:i8b128               2.07e-04   0.0024   0.0098  0.9966   2.7941  -0.013
+self_attn.v_proj|h:i8b64:i8b128               1.85e-04   0.0020   0.0117  0.9957   2.7930  -0.053
+  [inst] window 0 done (401 policies, 229 s)
+  [inst] window 40000 done (401 policies, 457 s)
+
+Additivity (calib windows): sum of single-instance KL 2.829e-02 vs all-INT8 2.388e-03
+type                           n     sumKL    meanKL     maxKL  FLOP% KL%/FLOP%
+mlp.down_proj                 64  4.72e-03  7.37e-05  1.19e-04   23.4      0.71
+mlp.gate_proj                 64  4.67e-03  7.29e-05  1.10e-04   23.4      0.70
+mlp.up_proj                   64  4.66e-03  7.28e-05  1.11e-04   23.4      0.70
+linear_attn.in_proj_qkv       48  3.46e-03  7.21e-05  1.27e-04   10.3      1.18
+linear_attn.in_proj_z         48  3.36e-03  6.99e-05  1.23e-04    6.2      1.91
+linear_attn.out_proj          48  3.31e-03  6.89e-05  1.14e-04    6.2      1.88
+self_attn.o_proj              16  1.06e-03  6.62e-05  1.14e-04    2.1      1.81
+self_attn.v_proj              16  1.03e-03  6.45e-05  1.03e-04    0.3     10.58
+self_attn.q_proj              16  1.03e-03  6.42e-05  1.13e-04    4.1      0.88
+self_attn.k_proj              16  1.01e-03  6.30e-05  1.10e-04    0.3     10.34
+per layer sum KL (top 12): L3:7.64e-04, L7:7.43e-04, L11:7.17e-04, L0:6.95e-04, L19:6.84e-04, L15:6.80e-04, L1:6.71e-04, L5:6.57e-04, L4:6.51e-04, L2:6.43e-04, L9:6.39e-04, L6:6.36e-04
+top instances: model.language_model.layers.0.linear_attn.in_proj_qkv:1.27e-04, model.language_model.layers.0.linear_attn.in_proj_z:1.23e-04, model.language_model.layers.0.mlp.down_proj:1.19e-04, model.language_model.layers.1.linear_attn.in_proj_qkv:1.17e-04, model.language_model.layers.3.mlp.down_proj:1.15e-04, model.language_model.layers.3.self_attn.o_proj:1.14e-04, model.language_model.layers.1.linear_attn.out_proj:1.14e-04, model.language_model.layers.8.linear_attn.in_proj_qkv:1.14e-04, model.language_model.layers.3.self_attn.q_proj:1.13e-04, model.language_model.layers.7.self_attn.o_proj:1.13e-04, model.language_model.layers.1.linear_attn.in_proj_z:1.12e-04, model.language_model.layers.1.mlp.down_proj:1.11e-04, model.language_model.layers.2.linear_attn.in_proj_qkv:1.11e-04, model.language_model.layers.5.linear_attn.in_proj_qkv:1.11e-04, model.language_model.layers.5.linear_attn.in_proj_z:1.11e-04, model.language_model.layers.0.linear_attn.out_proj:1.11e-04, model.language_model.layers.4.linear_attn.in_proj_qkv:1.11e-04, model.language_model.layers.2.linear_attn.in_proj_z:1.11e-04, model.language_model.layers.6.linear_attn.in_proj_z:1.11e-04, model.language_model.layers.9.mlp.up_proj:1.11e-04
+  [layer] window 0 done (64 policies, 39 s)
+  [layer] window 40000 done (64 policies, 78 s)
+per layer KL (top 12): L36:2.02e-04, L35:1.88e-04, L37:1.87e-04, L38:1.77e-04, L34:1.65e-04, L33:1.60e-04, L40:1.59e-04, L39:1.58e-04, L44:1.49e-04, L42:1.44e-04, L41:1.44e-04, L43:1.41e-04
+  [greedy] window 0 done (11 policies, 38 s)
+  [greedy] window 40000 done (11 policies, 76 s)
+  [greedy] window 80000 done (11 policies, 114 s)
+  [greedy] window 120000 done (11 policies, 152 s)
+
+Greedy / rule policies: KL calib (pred additive / measured) vs held-out ([80000, 120000])
+policy                                       fp16FLOP      pred     calib      held       all    top1   dPPL%
+all-int8                                         0.0%  2.83e-02  2.39e-03  3.67e-03  3.03e-03  0.9865  +0.222
+greedy fp16 2.5% FLOP (41 lin)                   2.5%  2.47e-02  2.41e-03  3.62e-03  3.01e-03  0.9851  +0.309
+greedy fp16 5.0% FLOP (60 lin)                   5.0%  2.28e-02  2.45e-03  3.55e-03  3.00e-03  0.9868  +0.167
+greedy fp16 10.0% FLOP (100 lin)                 9.9%  1.96e-02  2.06e-03  3.13e-03  2.59e-03  0.9869  +0.110
+greedy fp16 15.0% FLOP (126 lin)                15.0%  1.72e-02  2.01e-03  3.09e-03  2.55e-03  0.9841  +0.270
+greedy fp16 20.0% FLOP (150 lin)                19.9%  1.54e-02  1.89e-03  2.91e-03  2.40e-03  0.9875  +0.195
+greedy fp16 30.0% FLOP (180 lin)                29.8%  1.24e-02  1.86e-03  2.83e-03  2.34e-03  0.9871  +0.159
+rule: down_proj fp16                            23.4%  2.36e-02  1.95e-03  2.78e-03  2.37e-03  0.9863  +0.149
+rule: attn+gdn out fp16                          8.3%  2.39e-02  2.09e-03  3.26e-03  2.68e-03  0.9867  +0.355
+rule: self_attn.* fp16                           6.9%  2.42e-02  2.15e-03  3.64e-03  2.89e-03  0.9862  +0.197
+rule: first+last 2 layers fp16                   6.2%  2.68e-02  2.32e-03  3.66e-03  2.99e-03  0.9861  +0.190
+wrote /workspace/results/numerics/20261003T105931Z_int8_study.json

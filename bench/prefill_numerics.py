@@ -131,7 +131,8 @@ def patched(self, x, out_dtype):
     y = y.view(shape[:-1] + (self.out_features,))
     return y.to(out_dtype or self.default_out_dtype)
 
-LinearEXL3.reconstruct_hgemm = patched
+if __name__ == "__main__":
+    LinearEXL3.reconstruct_hgemm = patched
 
 
 @torch.inference_mode()
@@ -214,4 +215,5 @@ def main():
     print("wrote", f)
 
 
-main()
+if __name__ == "__main__":
+    main()
