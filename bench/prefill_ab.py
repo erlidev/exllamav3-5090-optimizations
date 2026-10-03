@@ -19,9 +19,14 @@ def main():
     args = ap.parse_args()
     lengths = [int(x) for x in args.lengths.split(",")]
     L = load(cache_size = args.cache or max(40960, max(lengths) + 2048), mtp = False)
+    import torch
+    torch.cuda.reset_peak_memory_stats()
     r = measure.measure_prefill(L, lengths, args.reps)
     env = {k: v for k, v in os.environ.items() if k.startswith("EXL3")}
-    print("PREFILL " + json.dumps({"tag": args.tag, "env": env, "result": r}, default = str))
+    mem = {"peak_alloc_gb": round(torch.cuda.max_memory_allocated() / 1024**3, 3),
+           "peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1024**3, 3),
+           "chunk": measure.CHUNK_SIZE}
+    print("PREFILL " + json.dumps({"tag": args.tag, "env": env, "mem": mem, "result": r}, default = str))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ DEFAULT_MODEL = os.environ.get("EXL3OPT_MODEL", "/models/Swift-1.5-Qwen3.8-27B-e
 # Production TabbyAPI: cache_mode 8,8, chunk_size 2048, draft_mode mtp, draft_num_tokens 4, vision offloaded
 # (we never load the vision component: Model.from_config defaults to component="text").
 CACHE_QUANT = "8,8"
-CHUNK_SIZE = 2048
+CHUNK_SIZE = int(os.environ.get("EXL3OPT_CHUNK", "2048"))  # override only for chunk-size experiments
 NUM_DRAFT_TOKENS = 4
 
 
