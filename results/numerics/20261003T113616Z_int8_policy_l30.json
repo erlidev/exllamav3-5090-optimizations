@@ -1,0 +1,28 @@
+{
+ "fp16": [
+  "^model\\.language_model\\.layers\\.0\\.",
+  "^model\\.language_model\\.layers\\.7\\.",
+  "^model\\.language_model\\.layers\\.27\\.",
+  "^model\\.language_model\\.layers\\.28\\.",
+  "^model\\.language_model\\.layers\\.31\\.",
+  "^model\\.language_model\\.layers\\.32\\.",
+  "^model\\.language_model\\.layers\\.33\\.",
+  "^model\\.language_model\\.layers\\.34\\.",
+  "^model\\.language_model\\.layers\\.35\\.",
+  "^model\\.language_model\\.layers\\.36\\.",
+  "^model\\.language_model\\.layers\\.37\\.",
+  "^model\\.language_model\\.layers\\.38\\.",
+  "^model\\.language_model\\.layers\\.39\\.",
+  "^model\\.language_model\\.layers\\.40\\.",
+  "^model\\.language_model\\.layers\\.41\\.",
+  "^model\\.language_model\\.layers\\.42\\.",
+  "^model\\.language_model\\.layers\\.43\\.",
+  "^model\\.language_model\\.layers\\.44\\.",
+  "^model\\.language_model\\.layers\\.45\\."
+ ],
+ "source": "bench/int8_study.py layer-greedy",
+ "fp16_flop_frac": 0.2963362068965517,
+ "mean_kl": 0.0013376522110775113,
+ "top1": 0.989990234375,
+ "ranking": "results/numerics/20261003T105931Z_int8_study.json"
+}

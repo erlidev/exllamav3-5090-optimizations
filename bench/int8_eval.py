@@ -36,7 +36,11 @@ def parse_policies(spec: str) -> dict:
             continue
         if "=" in item:
             n, pats = item.split("=", 1)
-            out[n] = [p for p in pats.split("|") if p]
+            if pats.startswith("@"):     # NAME=@file.json (exl3_int8 policy file); bare "@" = POLICY_PREFIX + "_NAME.json"
+                f = pats[1:] or f"{os.environ.get('POLICY_PREFIX', '')}_{n}.json"
+                out[n] = json.load(open(f))["fp16"]
+            else:
+                out[n] = [p for p in pats.split("|") if p]
         else:
             out["all-int8" if item == "all" else item] = []
     return out

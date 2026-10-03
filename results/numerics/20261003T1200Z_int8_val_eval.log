@@ -1,0 +1,13 @@
+  window 0 done (2 s)
+  window 40000 done (5 s)
+  window 80000 done (7 s)
+  window 120000 done (10 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.01e-03   0.0325   0.3423  0.9844   2.7979  +0.123
+l5                                        2.71e-03   0.0306   0.1350  0.9855   2.8024  +0.282
+l9                                        2.27e-03   0.0242   0.1288  0.9871   2.8011  +0.236
+l19                                       1.61e-03   0.0189   0.0690  0.9886   2.7990  +0.161
+l30                                       1.35e-03   0.0155   0.0891  0.9885   2.7984  +0.141
+wrote /workspace/results/numerics/20261003T114722Z_int8_eval_policies.json

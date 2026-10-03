@@ -1,0 +1,12 @@
+{
+ "fp16": [
+  "^model\\.language_model\\.layers\\.35\\.",
+  "^model\\.language_model\\.layers\\.36\\.",
+  "^model\\.language_model\\.layers\\.37\\."
+ ],
+ "source": "bench/int8_study.py layer-greedy",
+ "fp16_flop_frac": 0.04676724137931035,
+ "mean_kl": 0.0026153230573982,
+ "top1": 0.9866943359375,
+ "ranking": "results/numerics/20261003T105931Z_int8_study.json"
+}

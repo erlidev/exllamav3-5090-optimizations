@@ -1,0 +1,1 @@
+CHUNKNUM {"context": 16384, "repeat_bit_exact": true, "chunk4096_vs_2048": {"bit_exact": false, "mean_kl": 0.0002701960620470345, "max_kl": 0.005841923411935568, "top1": 0.99609375, "max_abs_dlogit": 0.3125}}

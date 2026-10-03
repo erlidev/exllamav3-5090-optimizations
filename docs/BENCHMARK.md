@@ -146,3 +146,26 @@ reference together with that file if the cache is ever reset.
 - `python -m bench.prefill_numerics`: exact PyTorch emulation of 8-bit prefill GEMM formats (FP8/INT8, original vs
   rotated basis). Per-layer SQNR + end-to-end KL/top-1/PPL vs the FP16 path (~10 min).
 - `bench/mma_rate.cu`: register-only MMA issue-rate microbenchmark (`nvcc -arch=sm_120a`).
+
+## INT8 prefill tools (06-int8-prefill)
+The INT8 prefill path (`exllamav3/modules/quant/exl3_int8.py`) is **on by default on sm_120** for prefill GEMMs with
+>= 1024 rows; `EXL3_PREFILL_INT8=0` restores the FP16 path. It is not bit-identical (KL ~3e-3 vs FP16 on 2048-token
+windows). `bench correctness` never reaches it (512-row prefill, decode, verify), so the stored FP16 reference and
+`--strict` keep working for other changes. Every result's `env` records all `EXL3_*` variables plus the effective
+setting (`env.prefill_int8`: on/off on device 0, FP16 keep-list); `prefill_ab` lines carry it as `int8`.
+- `python -m bench.int8_eval [--policies "all;l9=@file.json;name=regex|regex"] [--layer-check N]`: real-kernel
+  end-to-end KL / top-1 / PPL vs the FP16 path on 4 x 2048-token windows (same metrics as the emulator), one process;
+  `--layer-check` compares kernel outputs to the exact emulation per layer.
+- `python -m bench.chunk_numerics --chunks 2048 --int8-ab [--context 8192,16384] [--tail 256|2048]`: FP16 vs INT8 prefill
+  of a long context, compared on the next `tail` tokens' logits; exits 1 above the thresholds (mean KL 6e-3, top-1
+  0.97). Use it as the INT8 expectation check; bit-exactness checks of other prefill work (`--save`/`--against`)
+  should run both sides in the same `EXL3_PREFILL_INT8` setting (or with `EXL3_PREFILL_INT8=0`).
+- `python -m bench.int8_gen [--contexts 4096,16384]`: greedy MTP generations after long prompts, FP16 vs INT8
+  (first divergence, acceptance, TTFT).
+- `python -m bench.igemm_test [--m 2048] [--cfgs 0,1,2] [--sustain 2]`: INT8 GEMM correctness (vs FP32 reference, all
+  epilogues, SwiGLU bit-identity) + sustained TOPS vs cuBLASLt INT8 and the FP16 TMA GEMM.
+- `EXP=fmt,outlier,type,inst,layer,greedy,glayer python -m bench.int8_study`: emulated format / mixed-precision study;
+  `glayer` writes `results/numerics/<ts>_int8_policy_l<N>.json` policy files (FP16 keep-lists for
+  `EXL3_PREFILL_INT8_POLICY`). `CACHE16=1` uses an FP16 KV cache.
+- `bash bench/prof8k.sh TAG [ENV=...]`: nsys 8k prefill + kernel categories. `bash bench/int8_validate.sh`: the full
+  validation batch of 06.

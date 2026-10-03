@@ -1,0 +1,108 @@
+{
+ "policies": {
+  "all-int8": [],
+  "l5": [
+   "^model\\.language_model\\.layers\\.35\\.",
+   "^model\\.language_model\\.layers\\.36\\.",
+   "^model\\.language_model\\.layers\\.37\\."
+  ],
+  "l9": [
+   "^model\\.language_model\\.layers\\.34\\.",
+   "^model\\.language_model\\.layers\\.35\\.",
+   "^model\\.language_model\\.layers\\.36\\.",
+   "^model\\.language_model\\.layers\\.37\\.",
+   "^model\\.language_model\\.layers\\.38\\.",
+   "^model\\.language_model\\.layers\\.39\\."
+  ],
+  "l19": [
+   "^model\\.language_model\\.layers\\.33\\.",
+   "^model\\.language_model\\.layers\\.34\\.",
+   "^model\\.language_model\\.layers\\.35\\.",
+   "^model\\.language_model\\.layers\\.36\\.",
+   "^model\\.language_model\\.layers\\.37\\.",
+   "^model\\.language_model\\.layers\\.38\\.",
+   "^model\\.language_model\\.layers\\.39\\.",
+   "^model\\.language_model\\.layers\\.40\\.",
+   "^model\\.language_model\\.layers\\.41\\.",
+   "^model\\.language_model\\.layers\\.42\\.",
+   "^model\\.language_model\\.layers\\.43\\.",
+   "^model\\.language_model\\.layers\\.44\\."
+  ],
+  "l30": [
+   "^model\\.language_model\\.layers\\.0\\.",
+   "^model\\.language_model\\.layers\\.7\\.",
+   "^model\\.language_model\\.layers\\.27\\.",
+   "^model\\.language_model\\.layers\\.28\\.",
+   "^model\\.language_model\\.layers\\.31\\.",
+   "^model\\.language_model\\.layers\\.32\\.",
+   "^model\\.language_model\\.layers\\.33\\.",
+   "^model\\.language_model\\.layers\\.34\\.",
+   "^model\\.language_model\\.layers\\.35\\.",
+   "^model\\.language_model\\.layers\\.36\\.",
+   "^model\\.language_model\\.layers\\.37\\.",
+   "^model\\.language_model\\.layers\\.38\\.",
+   "^model\\.language_model\\.layers\\.39\\.",
+   "^model\\.language_model\\.layers\\.40\\.",
+   "^model\\.language_model\\.layers\\.41\\.",
+   "^model\\.language_model\\.layers\\.42\\.",
+   "^model\\.language_model\\.layers\\.43\\.",
+   "^model\\.language_model\\.layers\\.44\\.",
+   "^model\\.language_model\\.layers\\.45\\."
+  ]
+ },
+ "offsets": [
+  0,
+  40000,
+  80000,
+  120000
+ ],
+ "window": 2048,
+ "env": {},
+ "e2e": {
+  "all-int8": {
+   "mean_kl": 0.003013371955603361,
+   "p99_kl": 0.03251030296087265,
+   "max_kl": 0.34227848052978516,
+   "top1": 0.984375,
+   "ppl": 2.7979199743736554,
+   "ppl_ref": 2.7944915543384194,
+   "dppl_pct": 0.12268493099982791
+  },
+  "l5": {
+   "mean_kl": 0.002708292566239834,
+   "p99_kl": 0.03059433586895466,
+   "max_kl": 0.13498927652835846,
+   "top1": 0.9854736328125,
+   "ppl": 2.8023690907896026,
+   "ppl_ref": 2.7944915543384194,
+   "dppl_pct": 0.2818951604614206
+  },
+  "l9": {
+   "mean_kl": 0.0022691264748573303,
+   "p99_kl": 0.02417757548391819,
+   "max_kl": 0.12880736589431763,
+   "top1": 0.987060546875,
+   "ppl": 2.801084370274819,
+   "ppl_ref": 2.7944915543384194,
+   "dppl_pct": 0.23592184153014006
+  },
+  "l19": {
+   "mean_kl": 0.001611936604604125,
+   "p99_kl": 0.018906254321336746,
+   "max_kl": 0.06898908317089081,
+   "top1": 0.9886474609375,
+   "ppl": 2.7989874580344196,
+   "ppl_ref": 2.7944915543384194,
+   "dppl_pct": 0.1608844975401924
+  },
+  "l30": {
+   "mean_kl": 0.001350986072793603,
+   "p99_kl": 0.01549391821026802,
+   "max_kl": 0.08907009661197662,
+   "top1": 0.988525390625,
+   "ppl": 2.7984256846039774,
+   "ppl_ref": 2.7944915543384194,
+   "dppl_pct": 0.1407816122918737
+  }
+ }
+}

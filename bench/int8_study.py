@@ -119,6 +119,17 @@ def patched(self, x, out_dtype):
     return y.view(shape[:-1] + (self.out_features,)).to(out_dtype or self.default_out_dtype)
 
 
+def write_policy(path, layers, keys, meta):
+    """Policy file for exl3_int8 (EXL3_PREFILL_INT8_POLICY): FP16 keep-list as one key-prefix regex per decoder layer,
+    derived from the measured module keys (no model-specific code)"""
+    pre = sorted({re.sub(r"(layers\.\d+\.).*$", r"\1", k) for k in keys if lidx(k) in set(layers)},
+                 key=lambda p: int(re.search(r"(\d+)\.$", p).group(1)))
+    pol = {"fp16": ["^" + re.escape(p) for p in pre], "source": "bench/int8_study.py layer-greedy", **meta}
+    with open(path, "w") as f:
+        json.dump(pol, f, indent=1)
+    print("wrote policy", path)
+
+
 def P_all(spec):
     return lambda k: spec
 
@@ -348,6 +359,43 @@ def main():
         out["greedy"] = rows
         out["greedy_order"] = order
         save()
+    if "glayer" in EXP:
+        # Greedy over whole decoder layers, ranked by per-layer KL per FLOP (from `layer` in this run or LAYERJ=<json>)
+        lay = out.get("layer") or json.load(open(os.environ["LAYERJ"]))["layer"]
+        lfl = {}
+        for k in keys:
+            lfl[lidx(k)] = lfl.get(lidx(k), 0) + flops[k]
+        order = sorted(lfl, key=lambda l: -lay[f"L{l}"]["mean_kl"] / lfl[l])
+        fracs = [float(f) for f in os.environ.get("FRACS", "0.05,0.1,0.2,0.3").split(",")]
+        pols, meta = {"all-int8": P_all(BASE)}, {"all-int8": (0.0, [])}
+        for f in fracs:
+            keep, acc_fl = [], 0
+            for l in order:
+                if acc_fl + lfl[l] > f * tot:
+                    break
+                keep.append(l); acc_fl += lfl[l]
+            n = f"layer-greedy fp16 {100*f:.0f}% FLOP ({len(keep)} layers)"
+            pols[n] = P_except(BASE, [k for k in keys if lidx(k) in keep])
+            meta[n] = (acc_fl / tot, keep)
+        acc = E.evaluate(pols, OFFS, log="glayer")
+        rows = {}
+        for n, a in acc.items():
+            r = summarize(a)
+            rc = summarize({kk: v[:CALIB] for kk, v in a.items()})
+            rh = summarize({kk: v[CALIB:] for kk, v in a.items()}) if held else None
+            r.update({"fp16_flop_frac": meta[n][0], "fp16_layers": meta[n][1], "kl_calib": rc["mean_kl"],
+                      "kl_held": rh["mean_kl"] if rh else None})
+            rows[n] = r
+        table(rows, "Layer-greedy policies (production cache)")
+        for n, r in rows.items():
+            print(f"  {n}: calib {r['kl_calib']:.2e} held {(r['kl_held'] or 0):.2e} layers {r['fp16_layers']}")
+        out["glayer"] = rows
+        save()
+        for n, r in rows.items():
+            if r["fp16_layers"]:
+                write_policy(str(fout).replace("_int8_study.json", f"_int8_policy_l{round(100 * r['fp16_flop_frac'])}.json"),
+                             r["fp16_layers"], keys, {"fp16_flop_frac": r["fp16_flop_frac"], "mean_kl": r["mean_kl"],
+                                                      "top1": r["top1"], "ranking": os.environ.get("LAYERJ", "this run")})
     print("wrote", fout)
 
 

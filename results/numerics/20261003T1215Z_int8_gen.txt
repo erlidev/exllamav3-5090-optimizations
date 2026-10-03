@@ -1,0 +1,6 @@
+python -m bench.int8_gen --contexts 4096,16384   (greedy, MTP draft 4, 256 new tokens; FP16 vs INT8 prefill, one process)
+ctx   4096 (4119 tok) 'Summarize the passage above in': first divergence 97/256, identical False, acceptance 0.410 / 0.403, TTFT 7339 / 704 ms
+ctx   4096 (4124 tok) 'List the characters who appear': first divergence 256/256, identical True, acceptance 0.615 / 0.615, TTFT 1049 / 706 ms
+ctx  16384 (16407 tok) 'Summarize the passage above in': first divergence 256/256, identical True, acceptance 0.486 / 0.477, TTFT 5338 / 2905 ms
+ctx  16384 (16412 tok) 'List the characters who appear': first divergence 119/256, identical False, acceptance 0.512 / 0.503, TTFT 4300 / 2915 ms
+(first FP16 TTFTs include first-use warmup of the long-prompt shapes)
