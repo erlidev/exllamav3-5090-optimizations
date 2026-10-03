@@ -12,8 +12,8 @@ MAX_RECONSTRUCT_SLICE_N = 32768
 RECONSTRUCT_SLICE_GRANULARITY_N = 128
 
 no_fused_reconstruct = os.environ.get("EXL3_NO_FUSED_RECONSTRUCT", "0") != "0"
-# Fused prefill GEMM epilogues (residual add into the down/o-projection, SwiGLU into gate/up); results are
-# bit-identical either way. EXL3_PREFILL_EPI=0 disables both
+# Fused prefill GEMM epilogues (SwiGLU into gate/up); results are bit-identical either way. EXL3_PREFILL_EPI=0
+# disables them
 prefill_epi = os.environ.get("EXL3_PREFILL_EPI", "1") != "0"
 
 class LinearEXL3:
@@ -228,7 +228,7 @@ class LinearEXL3:
 
     def epi_eligible(self, rows: int) -> bool:
         """True if a prefill GEMM of `rows` rows takes the fused original-basis reconstruct path with one
-        whole-matrix weight, the precondition for the fused epilogues (forward_residual / forward_swiglu)"""
+        whole-matrix weight, the precondition for the fused epilogues (forward_swiglu)"""
         if not prefill_epi or self.bias is not None or self.config.infer_params.no_reconstruct:
             return False
         if self._fused_reconstruct is None:
@@ -243,19 +243,6 @@ class LinearEXL3:
         w = torch.empty((self.in_features, self.out_features), dtype = torch.half, device = self.trellis.device)
         ext.reconstruct_had_slice(w, self.trellis, self.suh, self.svh, self.K, self.mcg, self.mul1, 0)
         return w
-
-
-    def forward_residual(self, x: torch.Tensor, residual: torch.Tensor):
-        """residual += x @ W (fp32 residual stream) with the add in the GEMM epilogue when the kernel covers it;
-        bit-identical to `residual += reconstruct_hgemm(x, torch.float)`. Requires epi_eligible(rows)."""
-        rows = x.numel() // x.shape[-1]
-        x2 = x.view(rows, self.in_features)
-        r2 = residual.view(rows, self.out_features)
-        w = self._reconstruct_full_had()
-        if not ext.hgemm_tma_epi(x2, w, None, r2, 2, 0.0):
-            y = torch.empty_like(r2)
-            ext.hgemm_recon(x2, w, y)
-            r2 += y
 
 
     def forward_swiglu(self, up: LinearEXL3, x: torch.Tensor, act_limit: float) -> torch.Tensor:
