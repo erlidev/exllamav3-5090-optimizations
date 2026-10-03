@@ -819,38 +819,6 @@ class GatedMLP(Module):
         return gi.forward_swiglu(ui, x, self.act_limit)
 
 
-    def forward_residual(self, x: torch.Tensor, params: dict, residual: torch.Tensor) -> bool:
-        """residual += forward(x) with the add in the down projection's GEMM epilogue (prefill shapes, fp32
-        residual); bit-identical to the unfused `residual += forward(x)`. False = not handled, nothing done."""
-        if (
-            self.num_slices != 1 or self.tp_reduce or self.interm_div != 1.0 or params.get("q_mlp_slice") is not None
-            or residual.dtype != torch.float or self.out_dtype != torch.float or not residual.is_contiguous()
-        ):
-            return False
-        bsz, q_len, dim = x.shape
-        rows = bsz * q_len
-        if self.bc is not None and rows <= MAX_BSZN:
-            return False
-        down = self.downs[0]
-        # Eligibility on the down projection's input shape [rows, intermediate] (see Linear.epi_inner)
-        di = down.inner if (
-            down.quant_type == "exl3" and down.inner is not None and not down.lora_a_tensors and
-            down.pre_scale == 1.0 and down.post_scale == 1.0 and down.softcap == 0.0 and
-            down.out_features == down.out_features_unpadded and down.in_features == self.gates[0].out_features and
-            "capture" not in params and "ovr" not in params and down.inner.epi_eligible(rows)
-        ) else None
-        if di is None or residual.numel() != rows * down.out_features:
-            return False
-        a = self._swiglu_fused(0, x, params)
-        if a is None:
-            g = self.gates[0].forward(x, params)
-            u = self.ups[0].forward(x, params)
-            a = torch.empty_like(u, dtype = torch.half) if self.interm_dtype != torch.half else u
-            self.activation_fn_call(g, u, a, self.act_limit)
-        di.forward_residual(a, residual)
-        return True
-
-
     def make_tp_allocation(self, options: dict) -> list[TPAllocation]:
         storage = 0
         ims = min(self.intermediate_size, self.intermediate_split_size)

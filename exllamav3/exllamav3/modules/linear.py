@@ -678,22 +678,6 @@ class Linear(Module):
         return self.inner if self.inner.epi_eligible(rows) else None
 
 
-    def forward_resid_epi(self, x: torch.Tensor, params: dict, tp_reduce: bool = False) -> torch.Tensor:
-        """Output projection that may fold the caller's residual add into the GEMM epilogue: if the decoder block
-        offered its fp32 residual as params["resid_epi"] and this projection is on the fused path, computes
-        residual += forward(x) in place (bit-identical), sets params["resid_epi_done"] and returns the residual;
-        otherwise returns forward(x)"""
-        r = params.get("resid_epi")
-        if r is not None and not tp_reduce and self.out_dtype == torch.float and r.dtype == torch.float:
-            inner = self.epi_inner(x, params)
-            if inner is not None and r.is_contiguous() and r.numel() == x.numel() // x.shape[-1] * self.out_features:
-                del params["resid_epi"]
-                params["resid_epi_done"] = True
-                inner.forward_residual(x, r)
-                return r
-        return self.forward(x, params)
-
-
     def apply_lora(self, lora_input: torch.Tensor, x: torch.Tensor):
         orig_shape = lora_input.shape
         flat = lora_input.view(-1, orig_shape[-1])
