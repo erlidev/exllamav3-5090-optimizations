@@ -381,6 +381,14 @@ class BCAttn:
         pn_ml = programs * splits_cap * block_rows * 2
         if regime == 1:
             pn_o, pn_ml = self._qsa_partial_sizes(bsz * q_len)
+        # 8-bit cache: the qattn CUDA kernels replace the Triton split/combine (same partial tags)
+        from . import qattn
+        qdec = regime == 0 and self.quant and qattn.decode_eligible(
+            dev, hd, self.v_head_dim, qh, kvh, q_len, self.k_bits, self.v_bits,
+            window_left >= 0 or window_right >= 0, self.softcap, self.sinks)
+        if qdec:
+            qdec_cap, n_o, n_ml = qattn.decode_geometry(dev, bsz, q_len, qh, kvh, hd)
+            pn_o, pn_ml = max(pn_o, n_o), max(pn_ml, n_ml)
         partial_o = g_tensor_cache.get_bucketed(dev, pn_o, torch.float, "bca_po")
         partial_ml = g_tensor_cache.get_bucketed(dev, pn_ml, torch.float, "bca_ml")
 
@@ -403,6 +411,8 @@ class BCAttn:
             block_n, splits_cap,
             xp, yp,
         )
+        if qdec:
+            self.bc.set_slot_qdec(bsz, q_len, qdec_cap, float(self.sm_scale), bool(causal))
 
         if self.qsa:
             self._configure_qsa(bsz, q_len, regime)
