@@ -1,0 +1,9 @@
+[ninfer_bench] loading /ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer (max_context=135168, kv_cache=fp8-e4m3-row256)
+[ninfer_bench] test 1/7 pp2048: warmup=1 reps=3
+[ninfer_bench] test 2/7 pp7680: warmup=1 reps=3
+[ninfer_bench] test 3/7 pp8192: warmup=1 reps=3
+[ninfer_bench] test 4/7 pp32768: warmup=1 reps=3
+[ninfer_bench] test 5/7 pp131072: warmup=1 reps=3
+[ninfer_bench] test 6/7 tg128: warmup=1 reps=3
+[ninfer_bench] test 7/7 pp32768+tg128: warmup=1 reps=3
+wrote /ninfer/src/results/c1024_fp8.json

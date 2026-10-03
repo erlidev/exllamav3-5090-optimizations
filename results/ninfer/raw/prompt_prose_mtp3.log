@@ -1,0 +1,3 @@
+[ninfer_bench] loading /ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer (max_context=4096, kv_cache=fp8-e4m3-row256)
+[ninfer_bench] test 1/1 pp74+tg256: warmup=1 reps=3
+wrote /ninfer/src/results/prompt_prose_mtp3.json

@@ -1,0 +1,151 @@
+{
+  "schema_version": 15,
+  "artifact_type": "ninfer_bench_report",
+  "tool": "ninfer_bench",
+  "command": "./build/bench/ninfer_bench --weights /ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer --corpus /ninfer/src/prompt_code.txt -pg 77,256 -r 3 --warmup 1 --kv-dtype fp8 --max-ctx 4096 --spec mtp --draft-tokens 3 --lm-head-draft -o json --output-file /ninfer/src/results/prompt_code_mtp3_lmhd.json",
+  "environment": {"gpu_name": "NVIDIA GeForce RTX 5090", "cuda_runtime_version": "13.2", "cuda_driver_version": "13.2", "device_id": 0},
+  "artifact": {"path": "/ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer", "file_size_bytes": 23719715844},
+  "load": {
+    "architecture": "Qwen3_5ForCausalLM",
+    "name": "qwen3.8-27b",
+    "formats": ["bf16","fp32","fp8_e4m3fn_row_bf16","int32","nvfp4","q4_g64_fp16","q8_g32_fp16"],
+    "prefill_signature": "e6eae48276e11c15c932cb90d258b51b81e144dc13fb461e7ffa202d2caa440a",
+    "load_seconds": 3.998830622,
+    "upload_seconds": 3.028079821,
+    "artifact_bytes_read": 21197301130,
+    "host_to_device_bytes": 21183894976,
+    "peak_staging_bytes": 268435456,
+    "device_object_count": 673,
+    "host_object_count": 4
+  },
+  "memory": {
+    "device": 0,
+    "max_context": 4096,
+    "kv_capacity_mode": "explicit",
+    "kv_capacity": 4096,
+    "kv_capacity_page_groups": 64,
+    "kv_capacity_max_page_groups": 64,
+    "kv_cache": "fp8-e4m3-row256",
+    "weights": {"capacity_bytes": 21183929344, "used_bytes": 21183929344, "peak_used_bytes": 21183929344},
+    "sequence": {"capacity_bytes": 319546112, "used_bytes": 319546112, "peak_used_bytes": 319546112},
+    "workspace": {"capacity_bytes": 255139840, "used_bytes": 0, "peak_used_bytes": 0},
+    "vision_workspace": null,
+    "minimum_runtime_reservation_bytes": 587268864,
+    "kv_capacity_increment_bytes": 0,
+    "runtime_reservation_bytes": 587268864,
+    "available_after_weights_bytes": 11951341568,
+    "available_after_startup_bytes": 11372527616,
+    "kv_capacity_headroom_bytes": 0,
+    "planned_slack_bytes": 11364072704,
+    "cuda_graph_allowance_bytes": 12582912,
+    "kv_payload_bytes": 143852544
+  },
+  "config": {
+    "max_context": 4096,
+    "prefill_chunk": 1024,
+    "kv_cache": "fp8-e4m3-row256",
+    "speculative_backend": "mtp",
+    "draft_tokens": 3,
+    "proposal_head": "optimized",
+    "use_cuda_graph": true,
+    "decode_path": "mtp_cuda_graph",
+    "decode_graph_prime": {"primed": true, "output_tokens": 9},
+    "repetitions": 3,
+    "warmup": 1,
+    "corpus_path": "/ninfer/src/prompt_code.txt",
+    "corpus_tokens": 77
+  },
+  "tests": [
+    {
+      "label": "pp77+tg256",
+      "kind": "pp+tg",
+      "n_prompt": 77,
+      "n_gen": 256,
+      "requested_output_tokens": 257,
+      "prefill_tok_s_mean": 3916.997402,
+      "prefill_tok_s_stddev": 2.897709193,
+      "decode_output_tok_s_mean": 202.7035559,
+      "decode_output_tok_s_stddev": 0.1085534564,
+      "decode_engine_tok_s_mean": 202.7035559,
+      "decode_engine_tok_s_stddev": 0.1085534564,
+      "prepare_seconds_mean": 1.553e-06,
+      "prepare_seconds_stddev": 2.434768983e-07,
+      "prefill_seconds_mean": 0.01965792167,
+      "prefill_seconds_stddev": 1.454759383e-05,
+      "decode_seconds_mean": 1.262928259,
+      "decode_seconds_stddev": 0.0006761588795,
+      "total_seconds_mean": 1.282773802,
+      "total_seconds_stddev": 0.0006826138728,
+      "workspace_peak_bytes": 255139840,
+      "workspace_allocator_peak_bytes": 255139840,
+      "speculative": {
+        "backend": "mtp",
+        "enabled": true,
+        "draft_window": 3,
+        "rounds": 240,
+        "drafted_tokens": 717,
+        "accepted_tokens": 528,
+        "fallback_steps": 0,
+        "acceptance_rate": 0.7364016736,
+        "acceptance_length": 3.2,
+        "accepted_per_position": [207, 174, 147]
+      },
+      "reps": [
+        {
+          "generated_output_tokens": 257,
+          "decode_output_tokens": 256,
+          "decode_engine_tokens": 256,
+          "timings": {"prepare_seconds": 1.332e-06, "vision_seconds": 0, "prefill_seconds": 0.019674374, "decode_seconds": 1.263181092, "total_seconds": 1.283057157},
+          "speculative": {
+            "backend": "mtp",
+            "enabled": true,
+            "draft_window": 3,
+            "rounds": 80,
+            "drafted_tokens": 239,
+            "accepted_tokens": 176,
+            "fallback_steps": 0,
+            "acceptance_rate": 0.7364016736,
+            "acceptance_length": 3.2,
+            "accepted_per_position": [69, 58, 49]
+          }
+        },
+        {
+          "generated_output_tokens": 257,
+          "decode_output_tokens": 256,
+          "decode_engine_tokens": 256,
+          "timings": {"prepare_seconds": 1.513e-06, "vision_seconds": 0, "prefill_seconds": 0.019652632, "decode_seconds": 1.262162118, "total_seconds": 1.281995144},
+          "speculative": {
+            "backend": "mtp",
+            "enabled": true,
+            "draft_window": 3,
+            "rounds": 80,
+            "drafted_tokens": 239,
+            "accepted_tokens": 176,
+            "fallback_steps": 0,
+            "acceptance_rate": 0.7364016736,
+            "acceptance_length": 3.2,
+            "accepted_per_position": [69, 58, 49]
+          }
+        },
+        {
+          "generated_output_tokens": 257,
+          "decode_output_tokens": 256,
+          "decode_engine_tokens": 256,
+          "timings": {"prepare_seconds": 1.814e-06, "vision_seconds": 0, "prefill_seconds": 0.019646759, "decode_seconds": 1.263441567, "total_seconds": 1.283269105},
+          "speculative": {
+            "backend": "mtp",
+            "enabled": true,
+            "draft_window": 3,
+            "rounds": 80,
+            "drafted_tokens": 239,
+            "accepted_tokens": 176,
+            "fallback_steps": 0,
+            "acceptance_rate": 0.7364016736,
+            "acceptance_length": 3.2,
+            "accepted_per_position": [69, 58, 49]
+          }
+        }
+      ]
+    }
+  ]
+}

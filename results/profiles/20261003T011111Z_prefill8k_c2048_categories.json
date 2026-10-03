@@ -1,0 +1,254 @@
+{
+ "sqlite": "/tmp/claude-1000/-home-eric-Code/52ba510c-558d-41ae-a93c-c4ec6372ff79/scratchpad/20261003T011111Z_prefill8k_c2048.sqlite",
+ "tokens": 8192,
+ "kernel_ms": 2214.952125,
+ "span_ms": 2239.108655,
+ "categories": {
+  "lm_head_sample": {
+   "ms": 0.0,
+   "ms_per_1k_tok": 0.0,
+   "pct": 0.0
+  },
+  "weight_dequant": {
+   "ms": 184.046929,
+   "ms_per_1k_tok": 22.466666137695313,
+   "pct": 8.309296030495467
+  },
+  "act_quant": {
+   "ms": 0.794697,
+   "ms_per_1k_tok": 0.0970089111328125,
+   "pct": 0.03587874388029944
+  },
+  "attention": {
+   "ms": 104.404911,
+   "ms_per_1k_tok": 12.744740112304687,
+   "pct": 4.713641880634327
+  },
+  "gdn": {
+   "ms": 58.850767,
+   "ms_per_1k_tok": 7.1839315185546875,
+   "pct": 2.6569769312734017
+  },
+  "gemm": {
+   "ms": 1783.903557,
+   "ms_per_1k_tok": 217.76166467285157,
+   "pct": 80.53914740933735
+  },
+  "norm_elementwise": {
+   "ms": 81.325559,
+   "ms_per_1k_tok": 9.927436401367187,
+   "pct": 3.6716621583863804
+  },
+  "other": {
+   "ms": 1.625705,
+   "ms_per_1k_tok": 0.1984503173828125,
+   "pct": 0.07339684599277738
+  }
+ },
+ "kernels": [
+  {
+   "name": "void f16acc::gemm_kernel<(bool)0, (int)128, (bool)1>(const __half *, const __half *, void *, int, int, int, int, long long, long long, long long)",
+   "ms": 1080.453424,
+   "count": 760,
+   "category": "gemm"
+  },
+  {
+   "name": "void f16acc::gemm_kernel<(bool)1, (int)128, (bool)1>(const __half *, const __half *, void *, int, int, int, int, long long, long long, long long)",
+   "ms": 685.075725,
+   "count": 700,
+   "category": "gemm"
+  },
+  {
+   "name": "_paged_attn_prefill_kernel",
+   "ms": 94.307157,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)5, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 94.294756,
+   "count": 760,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)4, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 85.331344,
+   "count": 684,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "void act_mul_kernel_h<(int)0>(const __half *, const __half *, __half *, float, unsigned long)",
+   "ms": 21.129105,
+   "count": 252,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void gated_rms_norm_kernel<(int)32, __half, __nv_bfloat16, float>(const __nv_bfloat16 *, const T3 *, T2 *, const T4 *, float, int, int, float, int, bool, int)",
+   "ms": 18.209846,
+   "count": 192,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64",
+   "ms": 17.440978,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void rms_norm_kernel<(int)2, float, __half, __nv_bfloat16, float>(const T2 *, const T4 *, T3 *, T5 *, float, int, int, float, float, int)",
+   "ms": 15.134835,
+   "count": 252,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void f16acc::gemm_kernel<(bool)0, (int)64, (bool)1>(const __half *, const __half *, void *, int, int, int, int, long long, long long, long long)",
+   "ms": 14.421681,
+   "count": 128,
+   "category": "gemm"
+  },
+  {
+   "name": "_causal_conv1d_update_slotted_output_kernel",
+   "ms": 12.358753,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "chunk_fwd_kernel_o",
+   "ms": 12.136302,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<(int)4, at::native::CUDAFunctor_add<float>, std::array<char *, (unsigned long)3>>(int, T2, T3)",
+   "ms": 11.80263,
+   "count": 252,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "chunk_gated_delta_rule_fwd_kkt_solve_kernel",
+   "ms": 8.045452,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void rms_norm_kernel<(int)0, float, __half, __nv_bfloat16, float>(const T2 *, const T4 *, T3 *, T5 *, float, int, int, float, float, int)",
+   "ms": 6.539429,
+   "count": 256,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "recompute_w_u_fwd_kernel",
+   "ms": 6.289041,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 12)]::operator ()() const::[lambda(c10::BFloat16) (instance 1)]>(at::TensorIteratorBase &, const T1 &)::[lambda(int) (instance 1)]>(int, T3)",
+   "ms": 5.614524,
+   "count": 576,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void rope_kernel<(int)2, (bool)1>(const __half *, __half *, const __half *, __half *, const float *, int, int, int, int, int, int, int, int, int, const unsigned int *, const unsigned int *, float, const void *, const void *, float, float, bool, int, float, int, int, int, int)",
+   "ms": 4.265236,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_s16816gemm_f16_64x128_32x6_nn_align8>(T1::Params)",
+   "ms": 3.952727,
+   "count": 384,
+   "category": "gemm"
+  },
+  {
+   "name": "_paged_attn_prefill_combine_kernel",
+   "ms": 3.242996,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)3, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 2.584846,
+   "count": 16,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "void dequant_cache_paged_kernel<(int)8, (int)8>(const unsigned int *, const __half *, __half *, const unsigned int *, const __half *, __half *, const unsigned int *, const unsigned int *, int, int, int, int, float, int, int)",
+   "ms": 2.200079,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)6, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 1.835983,
+   "count": 128,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "mul_sigmoid_kernel_h(__half *, const __half *, unsigned long)",
+   "ms": 1.630187,
+   "count": 64,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "deinterleave_qg_kernel(const uint4 *, uint4 *, uint4 *, int, unsigned long)",
+   "ms": 1.625705,
+   "count": 64,
+   "category": "other"
+  },
+  {
+   "name": "l2norm_fwd_kernel",
+   "ms": 1.497922,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<c10::BFloat16>, std::array<char *, (unsigned long)1>>(int, T2, T3)",
+   "ms": 0.844809,
+   "count": 240,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, float, float, float, (bool)0, float, float, float, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",
+   "ms": 0.794697,
+   "count": 384,
+   "category": "act_quant"
+  },
+  {
+   "name": "chunk_local_cumsum_scalar_kernel",
+   "ms": 0.633031,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void quant_cache_paged_kernel<(int)8, (int)8>(const __half *, unsigned int *, __half *, const __half *, unsigned int *, __half *, const unsigned int *, const unsigned int *, int, int, float, int)",
+   "ms": 0.389443,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<float>, std::array<char *, (unsigned long)1>>(int, T2, T3)",
+   "ms": 0.382786,
+   "count": 240,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void gated_delta_net_fused_op_2_kernel<__nv_bfloat16>(const float *, const float *, const __nv_bfloat16 *, const T1 *, __nv_bfloat16 *, float *, int, int, int, int, float)",
+   "ms": 0.269254,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "_causal_conv1d_update_slotted_state_kernel",
+   "ms": 0.180034,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void <unnamed>::elementwise_kernel_with_index<int, at::native::arange_cuda_out(const c10::Scalar &, const c10::Scalar &, const c10::Scalar &, at::Tensor &)::[lambda() (instance 1)]::operator ()() const::[lambda() (instance 3)]::operator ()() const::[lambda(long) (instance 1)]>(T1, T2, function_traits<T2>::result_type *)",
+   "ms": 0.037408,
+   "count": 64,
+   "category": "norm_elementwise"
+  }
+ ]
+}

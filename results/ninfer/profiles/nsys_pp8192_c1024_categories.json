@@ -1,0 +1,248 @@
+{
+ "sqlite": "/tmp/claude-1000/-home-eric-Code/52ba510c-558d-41ae-a93c-c4ec6372ff79/scratchpad/nsys_pp8192_c1024.sqlite",
+ "tokens": 8192,
+ "kernel_ms": 720.470408,
+ "span_ms": 729.680637,
+ "categories": {
+  "lm_head_sample": {
+   "ms": 0.004672,
+   "ms_per_1k_tok": 0.0005703125,
+   "pct": 0.0006484652177414621
+  },
+  "weight_dequant": {
+   "ms": 0.0,
+   "ms_per_1k_tok": 0.0,
+   "pct": 0.0
+  },
+  "act_quant": {
+   "ms": 15.159516,
+   "ms_per_1k_tok": 1.85052685546875,
+   "pct": 2.1041136223876666
+  },
+  "attention": {
+   "ms": 78.603439,
+   "ms_per_1k_tok": 9.595146362304687,
+   "pct": 10.91001630701257
+  },
+  "gdn": {
+   "ms": 68.315376,
+   "ms_per_1k_tok": 8.339279296875,
+   "pct": 9.482051620918204
+  },
+  "gemm": {
+   "ms": 545.261189,
+   "ms_per_1k_tok": 66.56020373535155,
+   "pct": 75.68127475403543
+  },
+  "norm_elementwise": {
+   "ms": 13.120872,
+   "ms_per_1k_tok": 1.6016689453125001,
+   "pct": 1.821153492816321
+  },
+  "other": {
+   "ms": 0.005344,
+   "ms_per_1k_tok": 0.0006523437499999999,
+   "pct": 0.0007417376120741381
+  }
+ },
+ "kernels": [
+  {
+   "name": "void ninfer::ops::detail::nvfp4_a4_tma_kernel<ninfer::ops::detail::Nvfp4ScheduleInstance<ninfer::ops::detail::Nvfp4A4TmaMmaSchedule<(int)256, (int)3, (int)1, (CUtensorMapL2promotion_enum)0>, (int)5120, (int)0, (bool)0>, ninfer::ops::detail::SwiGluTokenMajorMmaEpilogue, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::SwiGluTokenMajorMmaRows<ninfer::ops::detail::Nvfp4ScheduleInstance<ninfer::ops::detail::Nvfp4A4TmaMmaSchedule<(int)256, (int)3, (int)1, (CUtensorMapL2promotion_enum)0>, (int)5120, (int)0, (bool)0>>>(ninfer::ops::detail::Nvfp4A4TmaDescriptors, float, T2, T3, int, int, int, int)",
+   "ms": 176.201143,
+   "count": 448,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_mma_kernel<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>, (bool)1, ninfer::ops::detail::LinearBf16SegmentedOutput<(int)10240, (int)6144>, ninfer::ops::detail::LinearIdentityEpilogue, (bool)1, ninfer::ops::detail::Fp8IdentityRows>(ninfer::ops::detail::Fp8TmaDescriptors, ninfer::ops::detail::Fp8A8Operands, T3, T4, T6, int, int, ninfer::ops::detail::Fp8TmaSplitKPlan, float *)",
+   "ms": 125.584964,
+   "count": 384,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::detail::nvfp4_a4_tma_kernel<ninfer::ops::detail::Nvfp4ScheduleInstance<ninfer::ops::detail::Nvfp4A4TmaMmaSchedule<(int)256, (int)3, (int)1, (CUtensorMapL2promotion_enum)0>, (int)17408, (int)0, (bool)0>, ninfer::ops::detail::LinearResidualAddEpilogue, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::Nvfp4IdentityRows>(ninfer::ops::detail::Nvfp4A4TmaDescriptors, float, T2, T3, int, int, int, int)",
+   "ms": 82.021538,
+   "count": 448,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::detail::mxfp8_kv_tiled_mma_kernel<ninfer::ops::detail::CausalGeometry<(int)256, (int)24, (int)4>, ninfer::ops::detail::Fp8KvTiledMmaSchedule<(int)128, (int)64, (int)255>, ninfer::ops::detail::Fp8KvTiledValues, ninfer::ops::PagedKVBatchMetadata<(bool)0>>(const __nv_bfloat16 *, const unsigned char *, const unsigned char *, const __half *, const T3::Scale *, T4, const int *, float, int, ninfer::ops::detail::CausalKvPartition, ninfer::ops::detail::CausalPartialView)",
+   "ms": 68.147235,
+   "count": 128,
+   "category": "attention"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_mma_kernel<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)6144, (int)0, (bool)0>, (bool)1, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::<unnamed>::Fp8ResidualAddEpilogue, (bool)0, ninfer::ops::detail::Fp8IdentityRows>(ninfer::ops::detail::Fp8TmaDescriptors, ninfer::ops::detail::Fp8A8Operands, T3, T4, T6, int, int, ninfer::ops::detail::Fp8TmaSplitKPlan, float *)",
+   "ms": 55.812047,
+   "count": 512,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_mma_kernel<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>, (bool)1, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::SwiGluTokenMajorMmaEpilogue, (bool)1, ninfer::ops::detail::SwiGluTokenMajorMmaRows<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>>>(ninfer::ops::detail::Fp8TmaDescriptors, ninfer::ops::detail::Fp8A8Operands, T3, T4, T6, int, int, ninfer::ops::detail::Fp8TmaSplitKPlan, float *)",
+   "ms": 45.25358,
+   "count": 64,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::detail::gated_delta_net::chunked::<unnamed>::chunk_recurrence_kernel<(int)64>(ninfer::ops::detail::gated_delta_net::chunked::Arguments, const ninfer::ops::detail::gated_delta_net::chunked::QkChunk *, const ninfer::ops::detail::gated_delta_net::chunked::ControlChunk *)",
+   "ms": 39.194185,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_mma_kernel<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>, (bool)1, ninfer::ops::detail::LinearBf16SegmentedOutput<(int)6144, (int)1024, (int)6144, (int)1024>, ninfer::ops::detail::LinearIdentityEpilogue, (bool)0, ninfer::ops::detail::Fp8IdentityRows>(ninfer::ops::detail::Fp8TmaDescriptors, ninfer::ops::detail::Fp8A8Operands, T3, T4, T6, int, int, ninfer::ops::detail::Fp8TmaSplitKPlan, float *)",
+   "ms": 38.162111,
+   "count": 128,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_mma_kernel<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)17408, (int)0, (bool)0>, (bool)1, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::<unnamed>::Fp8ResidualAddEpilogue, (bool)0, ninfer::ops::detail::Fp8IdentityRows>(ninfer::ops::detail::Fp8TmaDescriptors, ninfer::ops::detail::Fp8A8Operands, T3, T4, T6, int, int, ninfer::ops::detail::Fp8TmaSplitKPlan, float *)",
+   "ms": 21.473353,
+   "count": 64,
+   "category": "gemm"
+  },
+  {
+   "name": "void ninfer::ops::causal_conv1d_prefill_pairs_kernel<ninfer::ops::detail::CausalConvSplitOutput3<__nv_bfloat162, (int)1024, (int)1024, (int)3072>>(const __nv_bfloat16 *, const __nv_bfloat16 *, const __nv_bfloat16 *, T1, int, int)",
+   "ms": 14.061955,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void ninfer::ops::detail::causal_tiled_merge_kernel<ninfer::ops::detail::CausalGeometry<(int)256, (int)24, (int)4>, (bool)0>(ninfer::ops::detail::CausalPartialView, const int *, const int *, int, ninfer::ops::detail::CausalKvPartition, __nv_bfloat16 *)",
+   "ms": 9.432484,
+   "count": 128,
+   "category": "attention"
+  },
+  {
+   "name": "void ninfer::ops::detail::bf16_gdn_gating_proj_gemm_mma_kernel<ninfer::ops::detail::Bf16Gdn27Geometry, (int)8, (bool)1, (int)8, (bool)0, (int)0>(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *, float, const __nv_bfloat16 *, const __nv_bfloat16 *, const float *, const float *, float *, float *, float *, int)",
+   "ms": 7.511443,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void ninfer::ops::detail::gated_delta_net::chunked::<unnamed>::prepare_kernel<(bool)1>(ninfer::ops::detail::gated_delta_net::chunked::Arguments, ninfer::ops::detail::gated_delta_net::chunked::QkChunk *, ninfer::ops::detail::gated_delta_net::chunked::ControlChunk *)",
+   "ms": 6.952522,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void ninfer::ops::rmsnorm_cta_bf16x2_kernel<(ninfer::ops::RmsEpilogue)0, (int)256, (int)10, (bool)1, (int)5120>(const __nv_bfloat162 *, const __nv_bfloat162 *, const __nv_bfloat162 *, __nv_bfloat162 *, int, long, float)",
+   "ms": 6.706662,
+   "count": 1032,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void ninfer::ops::detail::nvfp4_a4_quantize_kernel<ninfer::ops::detail::Nvfp4ActivationGeometry<(int)17408>, (int)256, (ninfer::ops::detail::Nvfp4ScaleLayout)2>(const __nv_bfloat16 *, unsigned char *, unsigned char *, int, int, float)",
+   "ms": 5.138659,
+   "count": 448,
+   "category": "act_quant"
+  },
+  {
+   "name": "void ninfer::ops::rmsnorm_warp_bf16x2_kernel<(ninfer::ops::RmsEpilogue)2, (int)512, (bool)0, (int)0>(const __nv_bfloat162 *, const __nv_bfloat162 *, const __nv_bfloat162 *, __nv_bfloat162 *, int, long, float)",
+   "ms": 4.080087,
+   "count": 384,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void ninfer::ops::detail::nvfp4_a4_quantize_kernel<ninfer::ops::detail::Nvfp4ActivationGeometry<(int)5120>, (int)256, (ninfer::ops::detail::Nvfp4ScaleLayout)2>(const __nv_bfloat16 *, unsigned char *, unsigned char *, int, int, float)",
+   "ms": 2.431992,
+   "count": 448,
+   "category": "act_quant"
+  },
+  {
+   "name": "void ninfer::ops::detail::<unnamed>::fp8_a8_quantize_kernel<ninfer::ops::detail::Fp8ActivationGeometry<(int)5120>, (int)256>(const __nv_bfloat16 *, unsigned char *, float *)",
+   "ms": 2.167413,
+   "count": 576,
+   "category": "act_quant"
+  },
+  {
+   "name": "void ninfer::ops::detail::<unnamed>::fp8_a8_quantize_kernel<ninfer::ops::detail::Fp8ActivationGeometry<(int)6144>, (int)256>(const __nv_bfloat16 *, unsigned char *, float *)",
+   "ms": 2.0756,
+   "count": 512,
+   "category": "act_quant"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_split_k_reduce<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>, ninfer::ops::detail::LinearBf16SegmentedOutput<(int)10240, (int)6144>, ninfer::ops::detail::LinearIdentityEpilogue, ninfer::ops::detail::Fp8IdentityRows>(ninfer::ops::detail::Fp8A8Operands, const float *, T2, T3, T4, ninfer::ops::detail::Fp8TmaSplitKPlan, int, int)",
+   "ms": 1.798162,
+   "count": 384,
+   "category": "act_quant"
+  },
+  {
+   "name": "ninfer::ops::sigmoid_gate_mul_bf16x8_kernel(const ninfer::ops::Bf16PairPack<(int)4> *, ninfer::ops::Bf16PairPack<(int)4> *, long)",
+   "ms": 1.239173,
+   "count": 128,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void ninfer::ops::detail::<unnamed>::fp8_a8_quantize_kernel<ninfer::ops::detail::Fp8ActivationGeometry<(int)17408>, (int)256>(const __nv_bfloat16 *, unsigned char *, float *)",
+   "ms": 1.05044,
+   "count": 64,
+   "category": "act_quant"
+  },
+  {
+   "name": "void ninfer::ops::rmsnorm_warp_bf16x2_kernel<(ninfer::ops::RmsEpilogue)0, (int)128, (bool)1, (int)256>(const __nv_bfloat162 *, const __nv_bfloat162 *, const __nv_bfloat162 *, __nv_bfloat162 *, int, long, float)",
+   "ms": 1.042982,
+   "count": 256,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a16_sliced_k_mma_kernel<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A16SlicedKMmaSchedule<(int)16, (int)8, (int)1, (ninfer::ops::Cache)0, (ninfer::ops::Cache)1, (ninfer::ops::detail::Fp8ActivationStage)0, (int)1>, (int)5120, (int)8, (bool)0>, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::LinearIdentityEpilogue, ninfer::ops::detail::Fp8IdentityRows>(ninfer::ops::detail::Fp8A16Operands, T2, T3, T4, int)",
+   "ms": 0.752453,
+   "count": 1,
+   "category": "gemm"
+  },
+  {
+   "name": "ninfer::ops::causal_conv1d_prefill_state_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *, int, int)",
+   "ms": 0.595271,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void ninfer::ops::kv_cache_append_full_fp8_kernel<ninfer::ops::KVCacheAppendFullGeometry<(int)4>, ninfer::ops::PagedKVBatchMetadata<(bool)0>>(const __nv_bfloat16 *, const __nv_bfloat16 *, const int *, T2, unsigned char *, unsigned char *, __half *, __half *, int)",
+   "ms": 0.563876,
+   "count": 128,
+   "category": "attention"
+  },
+  {
+   "name": "void ninfer::ops::detail::fp8_a8_tma_split_k_reduce<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>, ninfer::ops::detail::LinearBf16Output, ninfer::ops::detail::SwiGluTokenMajorMmaEpilogue, ninfer::ops::detail::SwiGluTokenMajorMmaRows<ninfer::ops::detail::Fp8ScheduleInstance<ninfer::ops::detail::Fp8A8TmaSplitKSchedule<ninfer::ops::detail::Fp8A8TmaMmaSchedule<(int)128, (int)256, (int)128, (int)2, (int)4, (int)2, (int)1, (ninfer::ops::detail::Fp8MmaRaster)1, (int)1>, (int)170, (int)4, (int)8>, (int)5120, (int)0, (bool)0>>>(ninfer::ops::detail::Fp8A8Operands, const float *, T2, T3, T4, ninfer::ops::detail::Fp8TmaSplitKPlan, int, int)",
+   "ms": 0.49725,
+   "count": 64,
+   "category": "act_quant"
+  },
+  {
+   "name": "void ninfer::ops::rope_fixed_kernel<(ninfer::ops::RopeKernelMode)0, (int)24, (int)4>(const int *, __nv_bfloat16 *, __nv_bfloat16 *, int, long, long)",
+   "ms": 0.459844,
+   "count": 128,
+   "category": "attention"
+  },
+  {
+   "name": "void ninfer::ops::embed_gather_fp8_kernel<(int)5, (int)128>(const int *, const unsigned char *, const __nv_bfloat16 *, __nv_bfloat16 *)",
+   "ms": 0.046624,
+   "count": 8,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "ninfer::ops::set_i32_scalar_kernel(int *, int)",
+   "ms": 0.005344,
+   "count": 10,
+   "category": "other"
+  },
+  {
+   "name": "ninfer::ops::fill_i32_positions_kernel(int *, int, int)",
+   "ms": 0.005344,
+   "count": 8,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "ninfer::ops::sampling_group_finalize_sample_kernel(int *, const ninfer::ops::SamplingConfig *, const int *, int, int, int, int, ninfer::ops::SamplingWorkspace)",
+   "ms": 0.002592,
+   "count": 1,
+   "category": "lm_head_sample"
+  },
+  {
+   "name": "ninfer::ops::sampling_partial_topk_kernel(const __nv_bfloat16 *, const ninfer::ops::SamplingConfig *, int, int, ninfer::ops::SamplingWorkspace)",
+   "ms": 0.00208,
+   "count": 1,
+   "category": "lm_head_sample"
+  }
+ ]
+}
