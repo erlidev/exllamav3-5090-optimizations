@@ -206,7 +206,7 @@ noise), verdict (kept / reverted / neutral), commit.
   correctness --strict PASS, int8-ab 8k + 2048 tail KL 3.01e-3 (unchanged). ncu is not available (no GPU counter
   permission in the rootless container).
 - Rejected without building: f32x2 packed FMA for the promotion — compiles for sm_120 but runs at half rate (emulated;
-  `results/scratch/ffma2.cu` microbench: 47.7 vs 95.4 TFLOPS).
+  `bench/ffma2_rate.cu` microbench: 47.7 vs 95.4 TFLOPS).
 
 ## 2026-10-03 — INT8 GEMM block-scale overhead (07 §2): fragment-ordered scale layout (KEPT)
 - Hypothesis (06 §6.2): the ~8% gap to the no-scale mainloop is MMA drain + promotion burst at each 128-K block end.
@@ -245,7 +245,7 @@ noise), verdict (kept / reverted / neutral), commit.
 ## 2026-10-03 — opt-in resident INT8 weight cache (07 §4, `EXL3_PREFILL_INT8_WCACHE_GB`, default off)
 - Question (06 §6.3): reuse INT8 weights across chunks if VRAM allows. Production config (153,600-token 8-bit cache,
   MTP draft) after an 8k prefill: 20.2 GB allocated (peak 20.6), **~10.0 GB free** of 31.4 GB
-  (`results/scratch/vram_check.py`). INT8 weights of all 401 prefill linears: 22.7 GB, so only a subset fits.
+  (`bench/vram_check.py`). INT8 weights of all 401 prefill linears: 22.7 GB, so only a subset fits.
 - Built: `EXL3_PREFILL_INT8_WCACHE_GB=<GiB>` (exl3_int8.py budget per device; `set_wcache_budget()` at runtime):
   linears claim the budget in first-use order and keep their (wq, sw) resident; a cached linear skips its per-chunk
   reconstruct in every later chunk and request. Released on unload / CPU swap; invalidated if the scale layout
