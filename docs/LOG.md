@@ -254,3 +254,14 @@ noise), verdict (kept / reverted / neutral), commit.
 - Paired ABAB vs 0 (3 rounds, bench cache 40k): 4 GB +1.7 / +1.7 / +1.3% at 2k / 8k / 32k; 8 GB +3.3 / +3.3 / +2.7%
   (7,030 / 6,654 / 5,521 tok/s), 128k +1.4% (2 rounds). ≈ +0.4% per GiB at 8k; peak allocation + exactly the budget.
 - Production budget (e.g. 6–8 GB of the ~10 GB headroom) is a user decision (VRAM for other uses / safety margin).
+
+## 2026-10-03 — INT8 follow-ups (07) summary — see docs/research/07-int8-followups.md
+- Kept defaults (bit-identical): reconstruct v2 (3075900), fragment-ordered block scales (8283bbb). Combined paired
+  ABAB vs the old kernels: +5.0 / +4.6 / +3.9 / +2.2% at 2k / 8k / 32k / 128k. Full suite vs `baseline_int8` full:
+  prefill 7,239 / 6,475 / 5,336 / 4,356 / 3,148 tok/s (+4.7 / +4.1 / +3.3 / +2.6 / +1.8%); decode / verify / batch /
+  MTP / plain neutral, outputs identical (`results/20261003T165524Z_int8fu_full.json`, quick `..165427Z_int8fu.json`).
+- Opt-in: resident INT8 weight cache (affc9d9), +0.4% per GiB at 8k; production budget = user decision (~10 GB free).
+- Not built: shared activation quantization (KL fine, net < 1%); GEMM split mainloop / SA_SMEM (rejected).
+- nsys 8k (`results/profiles/*_int8fu_categories.json`): total 1,304.7 → 1,261.5 ms; reconstruct 176.6 → 136.3.
+- Top next idea (needs user input): layer-major multi-chunk prefill (bit-identical to chunk 2048, reconstruct once
+  per G chunks; est. +5% at G = 2, +7–8% at G = 4; lengthens one generator iteration like chunk 4096).
