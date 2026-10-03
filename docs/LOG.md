@@ -28,3 +28,33 @@ noise), verdict (kept / reverted / neutral), commit.
   `results/20261002T181329Z_baseline_full.json`.
 - Profile summary in `docs/research/01-baseline-profile.md`: bs1 decode = 60% of the 123 tok/s DRAM roofline
   (14.54 GB weights/token), GPU busy 93%, 953 kernels/token, EXL3 GEMV = 77% of GPU time.
+
+## 2026-10-02 — bench harness fixes found during the GEMV work (container 2)
+- Bench container redeployed (fresh /cache). Found: (1) `bench kernels` flushed L2 by *writing* 256 MB → every
+  timed call first wrote back ~96 MB of dirty lines: M=1 cold times inflated 10–70%; now a 256 MB read.
+  (2) CUDA-event timing quantized to ~2 µs → per-call kernel time now from CUPTI records (trimmed mean of 200).
+  (3) The coop GEMM autotuner persisted its (timing-based) picks in the container's ephemeral `~/.cache`; the
+  redeploy re-tuned → upstream code failed `correctness --strict` (decode KL 2.4e-3; two fresh tunings differ by
+  3e-3). Bench now pins `EXLLAMAV3_TUNE_CACHE=/cache/exllamav3-autotune`, seeded from
+  `results/reference/coop_autotune_v1.bin`; new reference + `results/baseline.json` (old: `baseline_c1.json`;
+  decode identical 73.3 tok/s, prose MTP acceptance 0.360 → 0.354). Commits 8428a34, e9fb1f9, 8690ce3 (K5 targets).
+
+## 2026-10-02 — M=1 EXL3 GEMV (int8 sq kernel) on sm_120 — see docs/research/02-gemv-m1.md
+- Analysis: streaming phase at DRAM roofline (1.79–1.81 TB/s by phase knock-out); the gap is fixed serial time per
+  launch: ~2 µs launch/empty, ~1.3 µs slice staging, split-K epilogue tail (2 warps, one L2 round trip per slice:
+  4–14 µs at ksplit 10–34). Grid is occupancy×SMs; numerics depend on it (per-slice scales).
+- KEPT 69c0e52 epilogue: all warps, batched (4) L2 loads, same arithmetic order + `__launch_bounds__` pinning the
+  original 48/64-reg allocation (else grid/numerics drift). Strict bit-exact. Kernels M=1 −3…−14%; decode bs1
+  +1.5% (74.4), MTP neutral.
+- KEPT de82c28 PDL (sm_120 only): sq kernel launched programmatically, prefetches first 16 rows of its unit to L2,
+  waits, triggers; triggers in rms_norm/gated_rms_norm/act_mul/mul_sigmoid. Bit-exact. Decode +3.2% vs baseline
+  (75.6/74.0/68.5 @0/4k/32k, 2 runs), verify/MTP/prefill neutral. Prefetch depth sweep (with PDL, same build):
+  0 rows +0%, 8 +1.4%, 16 +1.5%, full unit +0.4% (MTP −0.6%).
+- KEPT bd2b87e m=2 epilogue: both rows' loads per batch. M=2 −2…−6%, M=1 neutral, bit-exact.
+- FIX d9ee3f7: SQ_ROWS_MAX back to 512 (experiment value 160 had been swept into cebe1e9 by a concurrent commit).
+- REJECTED (neutral/negative): grid 1–6×SMs (flat; 1× −20…−35%); L2 prefetch of unit/next unit/first rows without
+  PDL (±1%, LM head −6…−39%); epilogue batch 8/16 (spills, no gain); PDL-launching act_mul (+0.2%);
+  `EXL3_MGEMM_N_THRESHOLD=0` unfuse (decode +0.5%, S=5 −3.5%); LM-head row cap 160/96 (kernel neutral, numerics change);
+  sm_120a (nothing in this path uses arch-specific features).
+- Measurement caveat: the same source built with/without unrelated experiment code shifted decode by up to ±0.7%
+  (codegen/layout); compare variants within one build where possible.

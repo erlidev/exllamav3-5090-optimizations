@@ -111,10 +111,16 @@ gap histogram. Also an unprofiled tok/s of the same steps. `--nsys` reruns the w
 `nsys profile --capture-range=cudaProfilerApi` and saves `nsys stats` CSVs (`.nsys-rep` is git-ignored).
 
 ## Kernels
-Loads single `Linear` modules (layer 0 GDN projections + MLP, layer 3 attention projections, LM head) from the
-model files and calls `Linear.forward` (same kernel selection as in the model). Primary time is the median
-per-call time with the L2 flushed (256 MB write) before each call — the 96 MB L2 otherwise holds a whole layer and
-back-to-back calls exceed DRAM bandwidth; the L2-hot back-to-back time is reported too.
+Loads single `Linear` modules (layer 0 GDN projections + MLP, layer 3 attention projections, LM head, plus K5
+qkv/gate/down from layers 29/36) from the model files and calls `Linear.forward` (same kernel selection as in the
+model). Primary time is the trimmed mean (200 calls) of the per-call **kernel** time from CUPTI records, with the L2
+evicted by a 256 MB **read** before each call (a write-flush leaves ~96 MB of dirty lines that the timed call must
+write back: +10–70% at M=1; CUDA events have ~2 µs granularity here). The L2-hot back-to-back time is reported too.
+
+## Autotune cache
+exllamav3's coop GEMM autotuner picks kernels by timing and changes numerics with its picks. The bench pins it to
+`/cache/exllamav3-autotune/` (seeded from `results/reference/coop_autotune_v1.bin` if missing); regenerate the
+reference together with that file if the cache is ever reset.
 
 ## Practicalities
 - `results/` is not pushed by `scripts/sync.sh` (the server is the source of truth). `results/baseline.json`
