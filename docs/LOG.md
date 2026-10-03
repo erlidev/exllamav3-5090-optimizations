@@ -227,3 +227,17 @@ noise), verdict (kept / reverted / neutral), commit.
   correctness --strict PASS; int8-ab KL 3.01e-3 unchanged).
 - Paired ABAB (FO=0 vs 1): +2.2 / +2.1 / +1.6% at 2k / 8k / 32k (3 rounds, ranges +1.5..+2.3), +0.9% at 128k (2
   rounds). 6,809 / 6,455 / 5,383 / 3,150 tok/s.
+
+## 2026-10-03 — shared activation quantization across sibling projections (07 §3): emulated, NOT BUILT
+- Idea (06 §6.1): gate/up, q/k/v and GDN qkv/z quantize one activation in the group reference's basis
+  (x·suh_ref → H128); each sibling's weights absorb the difference along K, W_s = (H·diag(suh/suh_ref)·H)·W_hat·H·diag(svh).
+  That gives one A operand → single-A fused SwiGLU (act_mul gone) and fewer quant calls.
+- Emulation (`int8_study` basis `s`, 4 × 2048, `results/numerics/20261003T164204Z_int8_study.json`): mean KL
+  **3.05e-3** vs 3.03e-3 for the built `h` format (p99 0.035 vs 0.033, max 0.105 vs 0.206, top-1 0.984 vs 0.987,
+  ΔPPL +0.16 vs +0.22%) → accuracy unchanged within noise. Sanity: `s:f16:f16` = `h:f16:f16` = 1.83e-4.
+- Cost side: suh are scaled sign vectors (|suh| ~0.006–0.017, varying), so H·diag(d)·H is a dense 128×128 mix along K:
+  every sibling tile (up, k, v, z ≈ 30% of weight bytes, ~7.4 G weights per chunk) needs two extra 128-point passes
+  in the reconstruct (with a CTA-wide exchange, breaking v2's warp-owned bands). Measured pass cost when not
+  DRAM-bound (gdn.z fp16: plain reconstruct 24.5 µs vs both-sides Hadamard 51.7 µs) → ~+25 ms per 8k, vs ~35 ms saved
+  (act_mul 25.5 + ~25% of the 40 ms quant). Net < 1% before the power-cap discount, plus a new reconstruct variant,
+  cross-module sibling plumbing and a single-A SwiGLU kernel. Stopped here (task rule: < ~1%).

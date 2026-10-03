@@ -15,6 +15,9 @@ Spec = basis:act:wt[:okN]
          h = half-rotated: activations rotated as r, weights W_h = W_hat . H128 . diag(svh) (N side un-rotated)
              -> the GEMM output is already in the original basis; svh folds into the per-channel weight scale
          o = original basis (fused reconstruct weights, raw x)
+         s = shared: sibling projections (gate/up, q/k/v, GDN qkv/z) quantize ONE activation, rotated with the group
+             reference's suh (gate / q / qkv); each sibling's weights absorb the difference along K:
+             W_s = (H . diag(suh_self / suh_ref) . H) . W_hat . H . diag(svh)  (the reference itself = h)
   act    f16 | i8t | i8bNNN (INT8 per token per NNN-K block)
   wt     f16 | i8c | i8bNNN (INT8 per output channel per NNN-K block)
   okN    LLM.int8()-style: the N input channels with the largest |x| (per chunk) stay FP16 (exact x and W rows)
@@ -65,9 +68,32 @@ def quant(t, fmt):
     return quant_base(t, fmt)
 
 
+# shared-activation groups (basis s): sibling key suffix -> group reference suffix
+SHARED_REF = {"mlp.up_proj": "mlp.gate_proj", "self_attn.k_proj": "self_attn.q_proj",
+              "self_attn.v_proj": "self_attn.q_proj", "linear_attn.in_proj_z": "linear_attn.in_proj_qkv"}
+
+
+def shared_ref(self):
+    """The group reference linear of a sibling projection (itself if it is a reference or has no siblings)"""
+    t = ltype(self.key)
+    if t not in SHARED_REF:
+        return self
+    return S["lin"][self.key[: len(self.key) - len(t)] + SHARED_REF[t]]
+
+
 def weights(self, basis):
     """[N, K] float32 weights in the given basis"""
     K, N = self.in_features, self.out_features
+    if basis == "s":
+        ref = shared_ref(self)
+        w = torch.empty((K, N), dtype=torch.half, device=self.trellis.device)
+        self._reconstruct_inner(w, 0)
+        w = w.float()
+        if ref is not self:
+            d = self.suh.float() / ref.suh.float()
+            w = had(had(w.t().contiguous()) * d).t().contiguous()     # (H diag(d) H) . W_hat along K
+        w = had(w) * self.svh.float()
+        return w.t().contiguous()
     w = torch.empty((K, N), dtype=torch.half, device=self.trellis.device)
     if basis == "o":
         ext.reconstruct_had_slice(w, self.trellis, self.suh, self.svh, self.K, self.mcg, self.mul1, 0)
@@ -87,6 +113,8 @@ def emulate(self, x2, spec):
     xin = x2.float()
     if basis in "rh":
         xin = had(xin * self.suh.float())
+    elif basis == "s":
+        xin = had(xin * shared_ref(self).suh.float())
     y_out = None
     if ok:
         idx = xin.abs().amax(0).topk(ok).indices
@@ -101,10 +129,11 @@ def emulate(self, x2, spec):
     return y
 
 
-S = {"policy": None, "keys": None}
+S = {"policy": None, "keys": None, "lin": {}}
 
 
 def patched(self, x, out_dtype):
+    S["lin"][self.key] = self
     pol = S["policy"]
     if S["keys"] is not None and self.out_features <= 32768:
         S["keys"].setdefault(self.key, (self.in_features, self.out_features))
