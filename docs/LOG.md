@@ -175,3 +175,13 @@ noise), verdict (kept / reverted / neutral), commit.
   `EXL3_PREFILL_INT8_FP16`); `EXL3OPT_INT8_POLICY=all|fp16|<path>` switches. `env.prefill_int8.policy/policy_file`
   are recorded in every result. No layer indices in exllamav3 code.
 - From here on, end-to-end prefill A/Bs use l9 as the primary config; kernel-level work may be measured on all-INT8.
+
+## 2026-10-03 — correction: production = all-INT8, no layer policy (chunk 2048)
+- The user switched the production config to **all-INT8 without a layer policy** (the code default). Rationale: the
+  l9 policy is model-specific, and they don't want per-model calibration; the INT8 path should stay model-agnostic.
+  Chunk size stays 2048.
+- The bench default is back to all-INT8 (`bench/__init__.py`: `EXL3OPT_INT8_POLICY` unset = all-INT8, recorded as
+  policy `none`). The l9 file stays in `policies/` as an optional example (`EXL3OPT_INT8_POLICY=l9`). The policy
+  mechanism is unchanged. End-to-end A/Bs use all-INT8 as the primary config; the new comparison baseline is
+  `results/baseline_int8.json` plus a full run. (A quick l9 run, `results/20261003T160103Z_baseline_l9.json`, had
+  already finished; it is kept for reference but is not a baseline.)
