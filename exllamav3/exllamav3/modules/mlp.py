@@ -751,12 +751,14 @@ class GatedMLP(Module):
                     self.bc.run_bszN(xv, d.view(xv.shape))
 
                 elif self.multi_gu[s] is None or bsz * q_len > 32:
-                    g = self.gates[s].forward(x, params)
-                    u = self.ups[s].forward(x, params)
-                    a = torch.empty_like(u, dtype = torch.half) if self.interm_dtype != torch.half else u
-                    if self.interm_div != 1.0:
-                        u *= 1.0 / self.interm_div   # act(g) * u is linear in u
-                    self.activation_fn_call(g, u, a, self.act_limit)
+                    a = self._swiglu_fused(s, x, params)
+                    if a is None:
+                        g = self.gates[s].forward(x, params)
+                        u = self.ups[s].forward(x, params)
+                        a = torch.empty_like(u, dtype = torch.half) if self.interm_dtype != torch.half else u
+                        if self.interm_div != 1.0:
+                            u *= 1.0 / self.interm_div   # act(g) * u is linear in u
+                        self.activation_fn_call(g, u, a, self.act_limit)
                     d_ = self.downs[s].forward(a, params)
 
                     if d is None: d = d_
@@ -804,6 +806,17 @@ class GatedMLP(Module):
                 self.tp_collect(params["backend"], d)
 
         return to2(d, out_dtype, self.out_dtype)
+
+
+    def _swiglu_fused(self, s: int, x: torch.Tensor, params: dict) -> torch.Tensor | None:
+        """Prefill gate/up as one GEMM with SwiGLU in the epilogue (bit-identical to the unfused path), or None"""
+        if self.activation_fn != "silu" or self.interm_div != 1.0 or self.interm_dtype not in (None, torch.half):
+            return None
+        gi = self.gates[s].epi_inner(x, params)
+        ui = self.ups[s].epi_inner(x, params) if gi is not None else None
+        if ui is None or gi.out_features != ui.out_features or gi.in_features != ui.in_features:
+            return None
+        return gi.forward_swiglu(ui, x, self.act_limit)
 
 
     def make_tp_allocation(self, options: dict) -> list[TPAllocation]:

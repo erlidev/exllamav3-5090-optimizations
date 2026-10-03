@@ -664,6 +664,20 @@ class Linear(Module):
         return x
 
 
+    def epi_inner(self, x: torch.Tensor, params: dict):
+        """The LinearEXL3 inner if forward(x) is exactly inner.reconstruct_hgemm(x) on the fused-epilogue path
+        (no LoRA/scales/softcap/padding/capture/override), else None"""
+        if (
+            self.quant_type != "exl3" or self.inner is None or self.lora_a_tensors or
+            self.pre_scale != 1.0 or self.post_scale != 1.0 or self.softcap != 0.0 or
+            self.out_features != self.out_features_unpadded or x.shape[-1] != self.in_features or
+            "capture" in params or "ovr" in params or not x.is_contiguous()
+        ):
+            return None
+        rows = x.numel() // x.shape[-1]
+        return self.inner if self.inner.epi_eligible(rows) else None
+
+
     def apply_lora(self, lora_input: torch.Tensor, x: torch.Tensor):
         orig_shape = lora_input.shape
         flat = lora_input.view(-1, orig_shape[-1])
