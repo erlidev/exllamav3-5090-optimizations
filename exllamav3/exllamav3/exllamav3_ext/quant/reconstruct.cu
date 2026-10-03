@@ -8,6 +8,8 @@
 #include "exl3_dq.cuh"
 #include "bits_k.cuh"
 #include "hadamard_inner.cuh"
+#include <cstdlib>
+#include <algorithm>
 
 template <int K, int cb, bool HALF = false>
 __device__ __forceinline__
@@ -536,6 +538,211 @@ constexpr auto reconstruct_int8h_kernel_instances = std::array
 };
 #undef __
 
+// Same output as reconstruct_int8h_kernel (bit-identical wq / sw), restructured: warp w owns the 16-row band
+// k = 16w .. 16w + 15 of the tile end to end. It loads that band's 8 packed 16x16 sub-tiles (one contiguous chunk),
+// dequantizes them (same dq_dispatch per sub-tile) into its own rows of the swizzled tile, and runs the N-side row
+// transform with only __syncwarp in between; the transformed rows stay in registers. One CTA barrier exchanges the
+// per-warp column maxima, then each lane quantizes its 16 rows x 4 columns and transposes them with byte permutes;
+// the column pieces are staged in shared memory and stored as whole 128-byte columns (no byte gathers).
+template <int K, int cb, bool HALF = false>
+__global__ __launch_bounds__(RH_THREADS)
+void reconstruct_int8h_v2_kernel
+(
+    int8_t* __restrict__ g_wq,
+    float* __restrict__ g_sw,
+    const uint16_t* __restrict__ g_packed,
+    const half* __restrict__ svh,
+    int packed_blocks_n,
+    int packed_n_offset,
+    int size_k,
+    int size_n
+)
+{
+    static_assert(RH_THREADS == 256, "one warp per 16-row band");
+    constexpr int packed_size = 16 * K + (HALF ? 8 : 0);     // uint16 per 16x16 sub-tile; 2 * packed_size % 16 == 0
+    constexpr float r_scale = 0.08838834764831845f;
+    const int t = threadIdx.x;
+    const int lane_id = t % 32;
+    const int warp_id = t / 32;
+    const int kb = blockIdx.y;
+    const int nb = blockIdx.x;
+
+    __shared__ uint32_t s_packed[8][8][packed_size / 2];
+    __shared__ half2 stile[128 * 64];
+    // Per-warp column maxima (as fp16: they are |fp16| values, exact) live in the warp's own packed buffer, dead
+    // after its dequant (>= 256 bytes for every K)
+    static_assert(8 * (packed_size / 2) * 4 >= 256, "wmax");
+    auto wmax = [&] (int w) { return reinterpret_cast<half*>(&s_packed[w][0][0]); };
+
+    auto tix = [&] (int R, int q, int p)
+    {
+        return R * 64 + (q ^ ((R >> 2) & 31)) * 2 + p;
+    };
+
+    // Load: band j = warp_id, sub-tiles wn = 0..7 are consecutive in the packed tensor
+    {
+        const int4* gp = (const int4*) (g_packed +
+            ((size_t) ((kb * 8 + warp_id) * packed_blocks_n + packed_n_offset + nb * 8)) * packed_size);
+        int4* sp = (int4*) s_packed[warp_id];
+        #pragma unroll
+        for (int u = lane_id; u < packed_size; u += 32) sp[u] = gp[u];
+    }
+    __syncwarp();
+
+    // Dequant (identical per-sub-tile code to rh_load_dequant, j = warp_id)
+    #pragma unroll 2
+    for (int wn = 0; wn < 8; ++wn)
+    {
+        const int j = warp_id;
+        register FragB frag[2];
+        dq_dispatch<K, cb, HALF>(s_packed[j][wn], lane_id * 8, frag[0], frag[1]);
+
+        half2 n0 = __shfl_down_sync(0xFFFFFFFF, frag[0][0], 4, 32);
+        half2 n1 = __shfl_down_sync(0xFFFFFFFF, frag[0][1], 4, 32);
+        half2 n2 = __shfl_down_sync(0xFFFFFFFF, frag[1][0], 4, 32);
+        half2 n3 = __shfl_down_sync(0xFFFFFFFF, frag[1][1], 4, 32);
+
+        if (!(lane_id & 4))
+        {
+            half2 m0 = __halves2half2(__low2half(frag[0][0]), __low2half(n0));
+            half2 m1 = __halves2half2(__high2half(frag[0][0]), __high2half(n0));
+            half2 m2 = __halves2half2(__low2half(frag[0][1]), __low2half(n1));
+            half2 m3 = __halves2half2(__high2half(frag[0][1]), __high2half(n1));
+            half2 m4 = __halves2half2(__low2half(frag[1][0]), __low2half(n2));
+            half2 m5 = __halves2half2(__high2half(frag[1][0]), __high2half(n2));
+            half2 m6 = __halves2half2(__low2half(frag[1][1]), __low2half(n3));
+            half2 m7 = __halves2half2(__high2half(frag[1][1]), __high2half(n3));
+            int r0 = j * 16 + (lane_id % 4) * 2;
+            int r1 = r0 + 1;
+            int r2 = r0 + 8;
+            int r3 = r0 + 9;
+            int c0 = lane_id / 8;
+            int q0 = (wn * 8 + c0) >> 1, p0 = c0 & 1;
+            int q1 = (wn * 8 + c0 + 4) >> 1, p1 = c0 & 1;
+            stile[tix(r0, q0, p0)] = m0;
+            stile[tix(r1, q0, p0)] = m1;
+            stile[tix(r2, q0, p0)] = m2;
+            stile[tix(r3, q0, p0)] = m3;
+            stile[tix(r0, q1, p1)] = m4;
+            stile[tix(r1, q1, p1)] = m5;
+            stile[tix(r2, q1, p1)] = m6;
+            stile[tix(r3, q1, p1)] = m7;
+        }
+    }
+    __syncwarp();
+
+    // Pass 1: N-side row transform (exactly reconstruct_int8h_kernel's arithmetic), rows kept in registers
+    const half2 rs2 = __float2half2_rn(r_scale);
+    const half4 sv4 = ((const half4*) svh)[nb * 32 + lane_id];
+    half2 hv[16][2];
+    float amax[4] = {};
+    #pragma unroll
+    for (int rr = 0; rr < 16; ++rr)
+    {
+        int R = warp_id * 16 + rr;
+        int base = R * 64 + (lane_id ^ ((R >> 2) & 31)) * 2;
+        half2 v01 = stile[base];
+        half2 v23 = stile[base + 1];
+        float v0 = __low2float(v01), v1 = __high2float(v01);
+        float v2 = __low2float(v23), v3 = __high2float(v23);
+        float s0 = v0 + v1, d0 = v0 - v1;
+        float s1 = v2 + v3, d1 = v2 - v3;
+        half2 h01 = __hmul2(__floats2half2_rn(s0 + s1, d0 + d1), rs2);
+        half2 h23 = __hmul2(__floats2half2_rn(s0 - s1, d0 - d1), rs2);
+        h01 = __hmul2(shuffle_had_h2x32(h01, lane_id), sv4.x);
+        h23 = __hmul2(shuffle_had_h2x32(h23, lane_id), sv4.y);
+        hv[rr][0] = h01;
+        hv[rr][1] = h23;
+        amax[0] = fmaxf(amax[0], fabsf(__low2float(h01)));
+        amax[1] = fmaxf(amax[1], fabsf(__high2float(h01)));
+        amax[2] = fmaxf(amax[2], fabsf(__low2float(h23)));
+        amax[3] = fmaxf(amax[3], fabsf(__high2float(h23)));
+    }
+    {
+        half4 hm;
+        hm.x = __floats2half2_rn(amax[0], amax[1]);
+        hm.y = __floats2half2_rn(amax[2], amax[3]);
+        *((half4*) (wmax(warp_id) + lane_id * 4)) = hm;
+    }
+    __syncthreads();
+
+    float m[4] = {};
+    #pragma unroll
+    for (int w = 0; w < 8; ++w)
+    {
+        half4 v = *((const half4*) (wmax(w) + lane_id * 4));
+        m[0] = fmaxf(m[0], __low2float(v.x)); m[1] = fmaxf(m[1], __high2float(v.x));
+        m[2] = fmaxf(m[2], __low2float(v.y)); m[3] = fmaxf(m[3], __high2float(v.y));
+    }
+    float inv[4];
+    #pragma unroll
+    for (int e = 0; e < 4; ++e) inv[e] = m[e] > 0.0f ? 127.0f / m[e] : 0.0f;
+    if (warp_id == 0)
+        *((float4*) (g_sw + (size_t) kb * size_n + nb * 128 + lane_id * 4)) =
+            make_float4(m[0] / 127.0f, m[1] / 127.0f, m[2] / 127.0f, m[3] / 127.0f);
+
+    // Pass 2: quantize (row word: byte e = column lane * 4 + e), 4x4 byte transposes, 16-byte column stores
+    uint32_t wr[16];
+    #pragma unroll
+    for (int rr = 0; rr < 16; ++rr)
+    {
+        float h[4] = { __low2float(hv[rr][0]), __high2float(hv[rr][0]), __low2float(hv[rr][1]), __high2float(hv[rr][1]) };
+        uint32_t w = 0;
+        #pragma unroll
+        for (int e = 0; e < 4; ++e)
+        {
+            int q = __float2int_rn(h[e] * inv[e]);
+            q = max(-127, min(127, q));
+            w |= ((uint32_t) (q & 0xff)) << (8 * e);
+        }
+        wr[rr] = w;
+    }
+    uint32_t col[4][4];     // col[e][a]: column e, rows 4a .. 4a + 3
+    #pragma unroll
+    for (int a = 0; a < 4; ++a)
+    {
+        uint32_t t0 = __byte_perm(wr[4 * a + 0], wr[4 * a + 1], 0x5140);
+        uint32_t t1 = __byte_perm(wr[4 * a + 0], wr[4 * a + 1], 0x7362);
+        uint32_t t2 = __byte_perm(wr[4 * a + 2], wr[4 * a + 3], 0x5140);
+        uint32_t t3 = __byte_perm(wr[4 * a + 2], wr[4 * a + 3], 0x7362);
+        col[0][a] = __byte_perm(t0, t2, 0x5410);
+        col[1][a] = __byte_perm(t0, t2, 0x7632);
+        col[2][a] = __byte_perm(t1, t3, 0x5410);
+        col[3][a] = __byte_perm(t1, t3, 0x7632);
+    }
+    // Stage the transposed INT8 tile in the (now dead) fp16 tile: column c's 128 bytes at c * 128, 16-byte chunk
+    // j (rows 16j .. 16j + 15) at position j ^ ((c >> 2) & 7) (conflict-free writes and reads), then store whole
+    // 128-byte columns (one warp instruction = 4 columns)
+    uint8_t* st8 = reinterpret_cast<uint8_t*>(stile);
+    #pragma unroll
+    for (int e = 0; e < 4; ++e)
+    {
+        const int c = lane_id * 4 + e;
+        *((int4*) (st8 + c * 128 + ((warp_id ^ ((c >> 2) & 7)) << 4))) =
+            make_int4((int) col[e][0], (int) col[e][1], (int) col[e][2], (int) col[e][3]);
+    }
+    __syncthreads();
+    #pragma unroll
+    for (int it = 0; it < 4; ++it)
+    {
+        const int c = warp_id * 16 + it * 4 + (lane_id >> 3);
+        const int j = lane_id & 7;
+        *((int4*) (g_wq + (size_t) (nb * 128 + c) * size_k + kb * 128 + j * 16)) =
+            *((const int4*) (st8 + c * 128 + ((j ^ ((c >> 2) & 7)) << 4)));
+    }
+}
+
+#define __(i, cb) reconstruct_int8h_v2_kernel<i, cb>
+constexpr auto reconstruct_int8h_v2_kernel_instances = std::array
+{
+    __(1, 0), __(2, 0), __(3, 0), __(4, 0), __(5, 0), __(6, 0), __(7, 0), __(8, 0),
+    __(1, 1), __(2, 1), __(3, 1), __(4, 1), __(5, 1), __(6, 1), __(7, 1), __(8, 1),
+    __(1, 2), __(2, 2), __(3, 2), __(4, 2), __(5, 2), __(6, 2), __(7, 2), __(8, 2),
+    reconstruct_int8h_v2_kernel<1, 2, true>, reconstruct_int8h_v2_kernel<2, 2, true>, reconstruct_int8h_v2_kernel<3, 2, true>
+};
+#undef __
+
+
 // Batched variant: blockIdx.z selects the matrix from per-matrix pointer tables, the outputs
 // are consecutive [k, n] slabs out_stride halfs apart. Whole matrices only (no n slicing).
 template <int K, int cb, bool HALF = false>
@@ -831,7 +1038,11 @@ void reconstruct_int8h
     else if (mul1) cbi += 16;
     TORCH_CHECK(cbi >= 0 && cbi < (int) reconstruct_int8h_kernel_instances.size(), "kernel index out of range: ", cbi);
 
-    reconstruct_int8h_kernel_instances[cbi]<<<gridDim, RH_THREADS, 0, stream>>>
+    // EXL3_RECON_INT8_V=1 selects the original kernel (same output; A/B and bit-identity tests), read per call
+    const char* ve = std::getenv("EXL3_RECON_INT8_V");
+    const int ver = ve && ve[0] == '1' ? 1 : 2;
+    (ver == 1 ? reconstruct_int8h_kernel_instances[cbi] : reconstruct_int8h_v2_kernel_instances[cbi])
+        <<<gridDim, RH_THREADS, 0, stream>>>
     (
         (int8_t*) wq.data_ptr(),
         (float*) sw.data_ptr(),

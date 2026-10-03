@@ -189,3 +189,21 @@ noise), verdict (kept / reverted / neutral), commit.
   = `20261003T160326Z_baseline_int8.json`) and `results/20261003T160424Z_baseline_int8_full.json` (full). Full:
   prefill 6,912 / 6,222 / 5,167 / 4,247 / 3,092 tok/s at 2k / 8k / 32k / 64k / 128k; decode bs1 75.9 / 74.2 / 68.6 /
   63.4 / 55.2 at 0 / 4k / 32k / 64k / 128k; MTP e2e 151.3, plain e2e 72.8. New comparison baseline; older ones kept.
+
+## 2026-10-03 — INT8 follow-ups (07): faster INT8 weight reconstruct (KEPT) — see docs/research/07-int8-followups.md
+- Baseline nsys 8k (HEAD, all-INT8; `results/profiles/*_int8head_categories.json`): total 1,304.7 ms; GEMM 852.6,
+  reconstruct 176.6 (13.5%), act quant 39.8, attention 102.5, GDN 58.3, norm/elementwise 73.3 (act_mul 25.5).
+- Hypothesis: `reconstruct_int8h` runs at ~1.0–1.2 TB/s effective (trellis read + INT8 write) vs ~1.6 practical;
+  per-warp independence + register-resident rows + coalesced stores give ~20% on the kernel, ~2% prefill.
+- `reconstruct_int8h_v2_kernel` (bit-identical wq / sw, `bench/recon_test.py` on 10 real layers K3–K6): each warp owns a
+  16-row band end to end (contiguous packed load, dequant, row transform with only `__syncwarp`), rows stay in
+  registers, column maxima via fp16 per-warp slots (exact), register 4x4 byte transposes, staged 128-byte column
+  stores. Kernel 135.5 → 108.0 µs (gate K5), 127 → 103 (down K4), 43.5 → 34.1 (gdn z/out).
+  Tried on the way: v2 with 16-byte scattered column stores −10% only (stores cost ~12%: a coalesced-store timing hack
+  showed it); persistent grid + register prefetch of the next tile: no gain (not latency-bound). Removed.
+- Paired ABAB (`EXL3_RECON_INT8_V=1` = old kernel): +2.4 / +2.3 / +1.8% at 2k / 8k / 32k (3 rounds, all positive;
+  6,695 / 6,342 / 5,310 tok/s), +0.9% at 128k (2 rounds). In-model logits bit-exact (chunk_numerics 16k --against),
+  correctness --strict PASS, int8-ab 8k + 2048 tail KL 3.01e-3 (unchanged). ncu is not available (no GPU counter
+  permission in the rootless container).
+- Rejected without building: f32x2 packed FMA for the promotion — compiles for sm_120 but runs at half rate (emulated;
+  `results/scratch/ffma2.cu` microbench: 47.7 vs 95.4 TFLOPS).
