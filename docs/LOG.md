@@ -136,3 +136,32 @@ noise), verdict (kept / reverted / neutral), commit.
   attended unquantized). Production `chunk_size` change → user decision.
 - Bench: `EXL3OPT_CHUNK`, `prefill_ab.sh` (ABAB), `ab_summary.py` (paired deltas), `chunk_numerics.py`,
   `epilogue_test.py`; prefill_ab reports peak VRAM. Caveat: prefill_ab lengths must be multiples of the chunk.
+
+## 2026-10-03 — INT8 W8A8 prefill on sm_120, default on (KEPT d7a1f95 + promotion tweak) — see docs/research/06-int8-prefill.md
+- User decision: build the single-pass INT8 path (04's best format, KL ~3.1e-3 accepted), default on for sm_120
+  (`EXL3_PREFILL_INT8=0` off), decode untouched; study partial activation quantization as a configurable policy.
+- Format (emulator, `bench/int8_study.py`): "half-rotated" weights W_hat.H128.diag(svh) (N side un-rotated, so the
+  GEMM output is in the original basis and svh folds into the weight scales) = r basis accuracy: KL 3.03e-3 vs 3.11e-3.
+  i8b64 both sides −14%, outlier channels in the rotated basis −8% (k=128) / −17% (k=512); in the original basis
+  outliers matter (9.3e-3 → 3.6e-3) but stay worse than rotation. Not built.
+- Kernels: `igemm_tma.cu` (TMA + m16n8k32 s8, per-128-K block scales, float-magic exact int32 → fp32 promotion,
+  8 warps without producer warp: 9 warps cap registers at 168 and spilled), `int8_quant_act`, `reconstruct_int8h`.
+  Promotion: 3-op 441/455 TOPS (gate/down), 2-FFMA 460/477; scale work removed (timing only) 499/515 ≈ cuBLASLt INT8
+  509/537; promotion interleaved into the next block's MMAs 415 (worse); BK 64 360; dual-activation SwiGLU tile
+  332–348 (gate/up have different suh) → model runs gate/up as 2 GEMMs + silu_mul. Reconstruct: 2 fp32 passes 272 ms/8k
+  → fp16 single in-place pass 178 ms (FP16 path's reconstruct 190).
+- Validation: real kernels vs emulator KL 3.01e-3 vs 3.03e-3 (all policies within 1e-4); chunk_numerics --int8-ab
+  8k + 2048-token tail 3.01e-3 / top-1 98.4% (256-token FP16 tail: 3.1–3.7e-4); correctness --strict PASS (the
+  harness never reaches ≥1024 rows: FP16 reference untouched); long-prompt greedy MTP 2/4 identical, others diverge
+  at 97/119 of 256, acceptance ±0.01; full suite decode/verify/MTP/plain neutral (±0.4%), bench MTP outputs identical.
+- Prefill ABAB (3 rounds): +55.0 / +52.3 / +44.2% at 2k/8k/32k (6,410 / 6,101 / 5,128), 128k +27.2% (3,074);
+  full suite +58.7 / +53.4 / +44.2 / +36.7 / +27.1% at 2k..128k. Peak VRAM unchanged. nsys 8k: GEMM 1,655 → 887 ms,
+  total 2,077 → 1,341 ms.
+- Partial quantization: single-linear KL is floor-dominated (every one of 400 linears 6–13e-5 regardless of size,
+  sum 12× the all-INT8 KL; same with an FP16 KV cache) → useless for ranking; instance-greedy at 30% FP16 FLOPs only
+  −23%. Per layer type ≈ proportional to FLOPs. Per decoder layer: layers 33–44 most sensitive. Layer-greedy policy
+  files (`results/numerics/20261003T113616Z_int8_policy_l*.json`, regex keep-lists via `EXL3_PREFILL_INT8_POLICY`):
+  l9 (6 layers, 9.4% FLOPs) KL 2.27e-3, +45.1% at 8k; l19 (12 layers) 1.61e-3, +38.3%; held-out windows confirm.
+  Recommendation: code default all-INT8; production model → l9.
+- REVERTED (not committed): residual-add epilogue re-test on INT8 −0.3..−0.4% (ABAB 3 rounds).
+- Chunk 4096 under INT8: +5.1 / +4.4 / −0.3% at 8k/32k/128k, KL 2.7e-4 vs 2048 → still a user decision.
