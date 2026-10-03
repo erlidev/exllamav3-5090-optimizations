@@ -21,7 +21,7 @@ from collections import defaultdict
 CATEGORIES: list[tuple[str, str]] = [
     ("lm_head_sample", r"argmax|sample|topk|top_k|softmax_sample|lm_head|logits"),
     ("weight_dequant", r"reconstruct"),
-    ("act_quant", r"quantize_kernel|a8_quantize|a4_quantize|split_?k.*reduc|reduce_partials|splitk_reduce"),
+    ("act_quant", r"quant_act_kernel|quantize_kernel|a8_quantize|a4_quantize|split_?k.*reduc|reduce_partials|splitk_reduce"),
     ("attention", r"flash|fmha|attention|attn|kv_cache|kv_append|paged|rope|causal_merge|tiled_merge|context_query"
                   r"|mxfp8_kv|grouped_mma.*kv|hadamard"),
     ("gdn", r"gated_delta|delta_rule|gdn|chunk_.*(fwd|bwd)|recurrence|prepare_kernel|conv1d|solve_tril"

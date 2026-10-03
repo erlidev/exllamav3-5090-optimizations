@@ -1,0 +1,98 @@
+{
+ "policies": {
+  "all-int8": []
+ },
+ "offsets": [
+  0,
+  40000,
+  80000,
+  120000
+ ],
+ "window": 2048,
+ "env": {},
+ "layer_check": [
+  {
+   "key": "model.language_model.layers.0.linear_attn.in_proj_qkv",
+   "kernel_vs_emu_rel": 2.8436810658719684e-05,
+   "sqnr_kernel_db": 50.96812589165408,
+   "sqnr_emu_db": 50.96784319541632
+  },
+  {
+   "key": "model.language_model.layers.0.linear_attn.in_proj_z",
+   "kernel_vs_emu_rel": 4.6876505054891094e-05,
+   "sqnr_kernel_db": 47.57280863196789,
+   "sqnr_emu_db": 47.572264604631904
+  },
+  {
+   "key": "model.language_model.layers.0.linear_attn.out_proj",
+   "kernel_vs_emu_rel": 9.96648577803664e-06,
+   "sqnr_kernel_db": 61.14076873964338,
+   "sqnr_emu_db": 61.14102910912489
+  },
+  {
+   "key": "model.language_model.layers.0.mlp.down_proj",
+   "kernel_vs_emu_rel": 4.8596099975243294e-05,
+   "sqnr_kernel_db": 46.64304042209757,
+   "sqnr_emu_db": 46.643057136616825
+  },
+  {
+   "key": "model.language_model.layers.1.linear_attn.in_proj_qkv",
+   "kernel_vs_emu_rel": 6.266553860932566e-05,
+   "sqnr_kernel_db": 44.25447693427242,
+   "sqnr_emu_db": 44.254702539485066
+  },
+  {
+   "key": "model.language_model.layers.1.linear_attn.in_proj_z",
+   "kernel_vs_emu_rel": 6.632694870822049e-05,
+   "sqnr_kernel_db": 43.72431500897521,
+   "sqnr_emu_db": 43.72500988118516
+  },
+  {
+   "key": "model.language_model.layers.1.linear_attn.out_proj",
+   "kernel_vs_emu_rel": 3.594437494079792e-05,
+   "sqnr_kernel_db": 49.74164375140103,
+   "sqnr_emu_db": 49.74198439765418
+  },
+  {
+   "key": "model.language_model.layers.1.mlp.down_proj",
+   "kernel_vs_emu_rel": 7.193765381896267e-05,
+   "sqnr_kernel_db": 43.51648652767107,
+   "sqnr_emu_db": 43.516498504327785
+  },
+  {
+   "key": "model.language_model.layers.2.linear_attn.in_proj_qkv",
+   "kernel_vs_emu_rel": 6.429935743294711e-05,
+   "sqnr_kernel_db": 43.95325197593783,
+   "sqnr_emu_db": 43.953262999683574
+  },
+  {
+   "key": "model.language_model.layers.2.linear_attn.in_proj_z",
+   "kernel_vs_emu_rel": 6.99678770299523e-05,
+   "sqnr_kernel_db": 43.55614974300299,
+   "sqnr_emu_db": 43.55605827302764
+  },
+  {
+   "key": "model.language_model.layers.2.linear_attn.out_proj",
+   "kernel_vs_emu_rel": 5.168334831010816e-05,
+   "sqnr_kernel_db": 45.256829325240915,
+   "sqnr_emu_db": 45.2569099718074
+  },
+  {
+   "key": "model.language_model.layers.2.mlp.down_proj",
+   "kernel_vs_emu_rel": 4.889091993187839e-05,
+   "sqnr_kernel_db": 47.130722272724704,
+   "sqnr_emu_db": 47.13069254489396
+  }
+ ],
+ "e2e": {
+  "all-int8": {
+   "mean_kl": 0.003036455251276493,
+   "p99_kl": 0.033072397112846375,
+   "max_kl": 0.19621190428733826,
+   "top1": 0.9859619140625,
+   "ppl": 2.799661000774081,
+   "ppl_ref": 2.7944915543384194,
+   "dppl_pct": 0.18498701231126624
+  }
+ }
+}

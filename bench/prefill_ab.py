@@ -6,7 +6,7 @@ import argparse
 import json
 import os
 
-from . import measure
+from . import env as envmod, measure
 from .model import load
 
 
@@ -26,7 +26,8 @@ def main():
     mem = {"peak_alloc_gb": round(torch.cuda.max_memory_allocated() / 1024**3, 3),
            "peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 1024**3, 3),
            "chunk": measure.CHUNK_SIZE}
-    print("PREFILL " + json.dumps({"tag": args.tag, "env": env, "mem": mem, "result": r}, default = str))
+    print("PREFILL " + json.dumps({"tag": args.tag, "env": env, "int8": envmod.prefill_int8(), "mem": mem, "result": r},
+                                  default = str))
 
 
 if __name__ == "__main__":

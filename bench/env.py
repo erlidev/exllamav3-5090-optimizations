@@ -99,11 +99,26 @@ def versions() -> dict:
     return d
 
 
+def prefill_int8() -> dict | None:
+    """Effective INT8 prefill setting (exllamav3/modules/quant/exl3_int8.py): on/off on this device + FP16 keep-list"""
+    try:
+        import torch
+        from exllamav3.modules.quant import exl3_int8
+        d = exl3_int8.describe()
+        d["active_on_device0"] = bool(torch.cuda.is_available() and exl3_int8.enabled(torch.device("cuda", 0)))
+        return d
+    except Exception as e:  # older trees
+        return {"error": str(e)}
+
+
 def snapshot() -> dict:
     return {
         "git": git_info(),
         "exllamav3_source_hash": source_hash(),
         "hostname": platform.node(),
-        "env": {k: os.environ.get(k) for k in ENV_VARS if os.environ.get(k) is not None},
+        # all EXL3* / EXL3OPT* toggles plus the fixed list above
+        "env": {k: v for k, v in sorted(os.environ.items())
+                if k in ENV_VARS or k.startswith("EXL3_") or k.startswith("EXL3OPT_")},
+        "prefill_int8": prefill_int8(),
         "versions": versions(),
     }
