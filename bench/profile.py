@@ -240,7 +240,8 @@ def main(args) -> int:
     cache_size = _rup(max(8192, args.context + 4096 + (64 * CHUNK_SIZE if args.mode == "prefill" else 0)))
     if args.mode == "prefill":
         cache_size = _rup(args.context + 4 * CHUNK_SIZE)
-    L = load(cache_size = cache_size, mtp = args.mode == "mtp")
+    # S > 1 verify steps need the recurrent history buffers that the MTP draft setup allocates
+    L = load(cache_size = cache_size, mtp = args.mode == "mtp" or args.seqlen > 1)
     setup, step, teardown = run_workload(args.mode, L, args.context, args.seqlen)
 
     setup()

@@ -44,6 +44,7 @@ def main(argv = None) -> int:
     c.add_argument("--update-reference", action = "store_true", help = "(re)create the reference")
     c.add_argument("--strict", action = "store_true", help = "fail unless bit-exact logits and identical tokens")
     c.add_argument("--tag", default = None)
+    c.add_argument("--ref-dir", default = None, help = "alternate reference directory (default results/reference)")
 
     f = sub.add_parser("profile", help = "torch.profiler over decode / MTP / prefill steps")
     f.add_argument("--mode", choices = ["decode", "mtp", "prefill"], default = "decode")

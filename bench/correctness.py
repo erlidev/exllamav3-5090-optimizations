@@ -21,6 +21,7 @@ import sys
 import time
 
 import torch
+from pathlib import Path
 
 from . import env, report
 from .measure import PAGE, _rup, generate_once, token_hash
@@ -158,8 +159,9 @@ def main(args) -> int:
     L = load(cache_size = 8192)
     segs, tgts = collect_logits(L)
     gens = gen_tokens(L)
-    REF_DIR.mkdir(parents = True, exist_ok = True)
-    ref_pt, ref_json = REF_DIR / "logits_ref.pt", REF_DIR / "reference.json"
+    ref_dir = Path(args.ref_dir) if getattr(args, "ref_dir", None) else REF_DIR
+    ref_dir.mkdir(parents = True, exist_ok = True)
+    ref_pt, ref_json = ref_dir / "logits_ref.pt", ref_dir / "reference.json"
 
     if args.update_reference or not ref_pt.exists():
         torch.save(summarize(segs, tgts), ref_pt)
@@ -172,7 +174,7 @@ def main(args) -> int:
             "generation": {k: {"hash": token_hash(v), "tokens": v} for k, v in gens.items()},
         }
         ref_json.write_text(json.dumps(meta, indent = 1, default = str) + "\n")
-        print(f"reference written to {REF_DIR.relative_to(report.ROOT)} ({time.perf_counter() - t0:.0f} s)")
+        print(f"reference written to {ref_dir} ({time.perf_counter() - t0:.0f} s)")
         return 0
 
     ref = torch.load(ref_pt)
