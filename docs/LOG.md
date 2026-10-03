@@ -112,3 +112,27 @@ noise), verdict (kept / reverted / neutral), commit.
 - Full suite vs `EXL3_HGEMM_TMA=0` (same build, back to back): prefill +7.8/+5.1/+4.4/+3.4/+2.1% at 2k/8k/32k/64k/128k
   (4,239/3,952/3,490/3,034/2,394 tok/s); decode/verify/MTP ±0.1%. nsys 8k: GEMM 1,784 → 1,633 ms (244 TFLOPS),
   total 2,215 → 2,082 ms.
+
+## 2026-10-03 — prefill fusions, narrow k/v, chunk size (accuracy-preserving) — see docs/research/05-prefill-fusions.md
+- Hypothesis (04 §5): with the FP16 GEMM at the 475 W power wall, removing elementwise work/traffic (86 ms per 8k vs
+  ninfer 13 ms) and amortizing the reconstruct (187 ms) gives a few %. All changes bit-identical by construction;
+  verified with `epilogue_test`, `chunk_numerics --save/--against` (8k/16k long-chunk logits, fused path ≥ 1024 rows)
+  and `correctness --strict`.
+- KEPT 71f5b72 SwiGLU in the TMA GEMM epilogue (gate+up one GEMM, two tensor maps; act_mul_kernel_h half2 math),
+  shared hooks in `gemm_epilogue.cuh`. Paired ABAB +0.9/+1.0/+1.0% at 2k/8k/32k. `EXL3_PREFILL_EPI=0`,
+  `EXL3_HGEMM_TMA_SWIGLU=0`.
+- KEPT 949c18a gated RMSNorm 8 rows/block for rows ≥ 4096: 19.9 → 7.9 ms per 8k; +0.4–0.85% on top of SwiGLU
+  (alone 0.0%: non-additive under the cap). `EXL3_GNORM_ROWS=1`.
+- REVERTED 31bd4cd/63247f1 residual add in down/o-proj epilogue (+L2 prefetch of the residual tile): +0.2% (range
+  −0.3..+0.5), neutral. Kernel hook `hgemm_tma_epi(epi=2)` kept for re-test on a faster (INT8) GEMM.
+- Combined: full suite prefill 4,312/4,043/3,557/3,082/2,420 at 2k..128k (+1.7/+2.3/+1.9/+1.6/+1.1% vs TMA-on full
+  run); paired ABAB +1.7/+1.4/+1.4%. Decode/verify/MTP ±0.15%, greedy outputs identical. nsys 8k: norm/elementwise
+  85.8 → 52.1 ms but GEMM +23 ms (lost power headroom); total 2,082 → 2,077 ms.
+- NOT BUILT: k/v N=1024 projections are 12.3 ms per 8k at 224 TFLOPS (bound ~1.2 ms = 0.06%). Reconstruct-in-GEMM:
+  bit-identical only by rebuilding each 128×128 Hadamard tile per M tile (16×/chunk) — not viable under the cap;
+  descoped to the INT8 agent (user approved INT8 W8A8 mid-task).
+- Chunk size (ABAB): 1024 −11.9/−11.1/−7.2% at 8k/32k/128k; 4096 +4.6/+4.1/−0.6% (after fusions), +0.04 GB peak.
+  Not bit-identical: mean KL 1.3e-4 / max 2.3e-3 / top-1 100% at 16k (≈ the 8-bit-KV yardstick; the current chunk is
+  attended unquantized). Production `chunk_size` change → user decision.
+- Bench: `EXL3OPT_CHUNK`, `prefill_ab.sh` (ABAB), `ab_summary.py` (paired deltas), `chunk_numerics.py`,
+  `epilogue_test.py`; prefill_ab reports peak VRAM. Caveat: prefill_ab lengths must be multiples of the chunk.
