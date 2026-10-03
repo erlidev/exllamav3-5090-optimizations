@@ -109,6 +109,10 @@ count, per token, avg, % of kernel time), kernels per token, launch API calls an
 GPU busy fraction (union of kernel/memcpy/memset intervals vs wall time of the profiled steps), and inter-kernel
 gap histogram. Also an unprofiled tok/s of the same steps. `--nsys` reruns the workload under
 `nsys profile --capture-range=cudaProfilerApi` and saves `nsys stats` CSVs (`.nsys-rep` is git-ignored).
+`python bench/nsys_categories.py <report.sqlite> --tokens N [--json OUT]` (stdlib only, runs locally or in a container)
+breaks a capture down into kernel categories (weight GEMM, weight dequant, activation quant, attention, GDN,
+norm/elementwise) for exllamav3 and ninfer kernel names. The sqlite sits next to the `.nsys-rep`. `--mode prefill
+--context 0 --steps 4` profiles exactly the 4 chunks covering positions 0..8k.
 
 ## Kernels
 Loads single `Linear` modules (layer 0 GDN projections + MLP, layer 3 attention projections, LM head, plus K5

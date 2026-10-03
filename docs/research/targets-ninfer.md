@@ -28,3 +28,8 @@ Prefill 3,853 / 3,739 / 3,354 / 2,910 / 2,331 tok/s at 2k / 8k / 32k / 64k / 128
 - Add ninfer-comparable points to the bench (7,680-token prefill; chunk 1024 vs 2048).
 - Reference run: ninfer **NVFP4 only** (`/opt/models/ninfer/Qwen3.8-27B-nvfp4-NInfer`). The groupwise-int
   format is out of scope (user: poor format, underperforms NVFP4) — don't download or test it.
+
+## Measured on our server (2026-10-03)
+See `03-ninfer-reference.md`. Under our 475 W cap: prefill 12.3k / 11.2k / 9.6k / 5.8k tok/s at 2k / 8k / 32k / 128k
+(7,680: 11.2k vs the published 12.8k). 94% of the 8k prefill gap is the GEMM path (FP4/FP8 tensor cores vs FP16
+reconstruct + HGEMM).

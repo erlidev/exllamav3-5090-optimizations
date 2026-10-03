@@ -58,3 +58,24 @@ noise), verdict (kept / reverted / neutral), commit.
   sm_120a (nothing in this path uses arch-specific features).
 - Measurement caveat: the same source built with/without unrelated experiment code shifted decode by up to ±0.7%
   (codegen/layout); compare variants within one build where possible.
+
+## 2026-10-03 — ninfer NVFP4 reference measurement + prefill breakdown — see docs/research/03-ninfer-reference.md
+- ninfer `d44ab584` (Apache-2.0) built Release with nvcc 13.2 (no patches) in a throwaway `ninfer-ref:local` image
+  (exl3opt + cmake/ffmpeg/curl). It ran the official `qwen3_8_27b_nvfp4.ninfer` (base Qwen3.8-27B) on the same token
+  ids as our bench (workload.txt prefill; prompts.json chat tokens, greedy, 256 tokens). FP8 KV, 475 W cap
+  (power-capped throughout, median SM 2.31 GHz), median of 3. Results in `results/ninfer/`.
+- ninfer prefill 12,320 / 11,170 / 9,584 / 5,830 tok/s at 2k / 8k / 32k / 128k (chunk 1024; chunk 2048 +1.6–3.8%),
+  and 11,180 at 7,680 (published 12,819; the gap is likely our 475 W cap). Ours: 3,854 / 3,707 / 3,313 / 2,331
+  → 3.0× at 8k, 2.5× at 128k.
+- Decode bs1 79.3 (ours 75.8) and 75.2 @32k (ours 68.5). MTP4 e2e on our prompts 178.2 (192.6 with their draft
+  proposal head) vs ours ~152. MTP4 round cost 17.9 ms vs 20.1 ms. Acceptances are not comparable (different weights).
+- nsys at 8k, same 8192 tokens: ninfer 720 ms vs exllamav3 2,215 ms of kernel time. The GEMM path is 560 vs 1,969 ms
+  (exl3 = FP16 reconstruct 184 ms + f16acc HGEMM at ~220 TFLOPS; ninfer = NVFP4 W4A4 at 930–1000 TFLOPS + FP8 W8A8 at
+  500–590 TFLOPS with unit-scale `kind::mxf8f6f4` for full-rate FP32 accumulation). That is **94% of the gap**.
+  Attention 79 vs 104 ms, GDN 68 vs 59 ms (the scan itself ties at 46 ms), norms/elementwise 13 vs 81 ms.
+- Ranked transferable options: (1) FP8 W8A8 prefill GEMM on per-chunk EXL3→FP8 reconstruct (~1.8–2.0× at 8k),
+  (2) FP8/INT8 QK prefill attention on the 8-bit cache (+20–35% at 128k), (3) SwiGLU/residual epilogue fusions
+  (+2–5%), (4) opt-in lossy NVFP4 MLP, (5) on-the-fly tile dequant.
+- Harness: `bench/profile.py` prefill workload crashed on wrap-around (reused a recurrent state at position 8192;
+  `--nsys` silently captured only 1 chunk) → it now recreates the state on wrap. New `bench/nsys_categories.py`
+  (kernel-category breakdown of an nsys sqlite).
