@@ -154,6 +154,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("pack_signs", &pack_signs, "pack_signs");
     m.def("reconstruct", &reconstruct, "reconstruct");
     m.def("reconstruct_had_slice", &reconstruct_had_slice, "reconstruct_had_slice");
+    m.def("reconstruct_int8h", &reconstruct_int8h, "reconstruct_int8h");
     m.def("reconstruct_had_batch", &reconstruct_had_batch, "reconstruct_had_batch");
     m.def("reconstruct_batch", &reconstruct_batch, "reconstruct_batch");
     m.def("reconstruct_slice", &reconstruct_slice, "reconstruct_slice");
@@ -197,6 +198,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("hgemm_f16acc_status", &hgemm_f16acc_status, "hgemm_f16acc_status");
     m.def("hgemm_tma", &hgemm_tma, "hgemm_tma");
     m.def("hgemm_tma_epi", &hgemm_tma_epi, "hgemm_tma_epi");
+    m.def("int8_quant_act", &int8_quant_act, "int8_quant_act");
+    m.def("igemm_tma", &igemm_tma, "igemm_tma");
     m.def("rope", &rope, "rope");
     m.def("gen_mrope_pos_ids", &gen_mrope_pos_ids, "gen_mrope_pos_ids");
     m.def("silu_mul", &silu_mul, "silu_mul");

@@ -42,3 +42,11 @@ bool hgemm_tma_try(const at::Tensor& a, const at::Tensor& b, at::Tensor& c);
 bool hgemm_tma(at::Tensor a, at::Tensor b, at::Tensor c, int64_t cfg);
 // Fused epilogues (2: fp32 c += a @ b; 3: c = silu(a @ b) * (a @ b2)); false = not covered, use the unfused ops
 bool hgemm_tma_epi(at::Tensor a, at::Tensor b, c10::optional<at::Tensor> b2, at::Tensor c, int64_t epi, double act_limit);
+
+// INT8 prefill GEMM (igemm_tma.cu, compute capability 12.x): per-128-K block scales on both operands, see the file
+// header. int8_quant_act: x * suh -> H128 -> per (token, 128-K block) INT8. igemm_tma returns false when not covered.
+void int8_quant_act(at::Tensor x, at::Tensor suh, at::Tensor xq, at::Tensor sa);
+bool igemm_tma(at::Tensor xq, at::Tensor sa, at::Tensor wq, at::Tensor sw,
+               c10::optional<at::Tensor> xq2, c10::optional<at::Tensor> sa2,
+               c10::optional<at::Tensor> wq2, c10::optional<at::Tensor> sw2,
+               at::Tensor c, int64_t epi, double act_limit, int64_t cfg);

@@ -6,6 +6,7 @@ from ...ext import exllamav3_ext as ext
 from ...util.tensor import g_tensor_cache
 import os
 from ...util import profile_opt
+from . import exl3_int8
 
 AUTO_RECONSTRUCT_THRESHOLD = 144
 MAX_RECONSTRUCT_SLICE_N = 32768
@@ -15,6 +16,9 @@ no_fused_reconstruct = os.environ.get("EXL3_NO_FUSED_RECONSTRUCT", "0") != "0"
 # Fused prefill GEMM epilogues (SwiGLU into gate/up); results are bit-identical either way. EXL3_PREFILL_EPI=0
 # disables them
 prefill_epi = os.environ.get("EXL3_PREFILL_EPI", "1") != "0"
+# INT8 prefill GEMMs (sm_120, rows >= INT8_MIN_ROWS): see exl3_int8.py
+INT8_MIN_ROWS = 1024
+int8_swiglu = os.environ.get("EXL3_IGEMM_SWIGLU", "0") == "1"
 
 class LinearEXL3:
 
@@ -84,6 +88,7 @@ class LinearEXL3:
         assert self.frac is None or self.mul1, f"{key}: half-integer bitrate {self.K} requires the mul1 codebook"
 
         self._fused_reconstruct = None
+        self._int8_shape_ok = None
         self.bsz1_xh_args = (self.trellis.device, (1, self.in_features), self.out_dtype)
         # K is the bitrate (int, or float for the half-integer rates); the C++ side decomposes it
         self.bc = ext.BC_LinearEXL3(
@@ -176,6 +181,14 @@ class LinearEXL3:
 
         y_ = y.view(rows, self.out_features)
 
+        # INT8 W8A8 path (sm_120, prefill-sized M, per the mixed-precision policy); falls through if not covered
+        if self.int8_eligible(rows):
+            xq, sa, wq, sw = self._int8_operands(x)
+            if ext.igemm_tma(xq, sa, wq, sw, None, None, None, None, y_, 1 if y.dtype == torch.float else 0, 0.0, -1):
+                if self.bias is not None:
+                    y += self.bias
+                return y
+
         # Fused path: reconstruct emits ORIGINAL-basis weights (both Hadamards + sign
         # vectors folded into the memory-bound reconstruct kernel), so the gemm runs on the
         # raw input and the standalone input/output had_r_128 launches disappear (~14% of
@@ -239,6 +252,32 @@ class LinearEXL3:
         return self._fused_reconstruct and rows >= 1024 and self.out_features <= MAX_RECONSTRUCT_SLICE_N
 
 
+    def int8_eligible(self, rows: int) -> bool:
+        """True if a reconstruct-path GEMM of `rows` rows runs on the INT8 prefill path (exl3_int8.py)"""
+        if rows < INT8_MIN_ROWS:
+            return False
+        if self._int8_shape_ok is None:
+            self._int8_shape_ok = (
+                self.in_features % 128 == 0 and self.out_features % 128 == 0 and
+                self.out_features <= MAX_RECONSTRUCT_SLICE_N
+            )
+        return self._int8_shape_ok and exl3_int8.enabled(self.trellis.device) and exl3_int8.int8_for_key(self.key)
+
+
+    def _int8_operands(self, x2: torch.Tensor):
+        """INT8 activations (rotated basis, per token per 128-K block) and INT8 weights (W_hat . H . diag(svh), per
+        channel per 128-K block) with their fp32 scales"""
+        rows, k, n = x2.shape[0], self.in_features, self.out_features
+        dev = x2.device
+        xq = torch.empty((rows, k), dtype = torch.int8, device = dev)
+        sa = torch.empty((k // 128, rows), dtype = torch.float, device = dev)
+        ext.int8_quant_act(x2, self.suh, xq, sa)
+        wq = torch.empty((n, k), dtype = torch.int8, device = dev)
+        sw = torch.empty((k // 128, n), dtype = torch.float, device = dev)
+        ext.reconstruct_int8h(wq, sw, self.trellis, self.svh, self.K, self.mcg, self.mul1, 0)
+        return xq, sa, wq, sw
+
+
     def _reconstruct_full_had(self) -> torch.Tensor:
         w = torch.empty((self.in_features, self.out_features), dtype = torch.half, device = self.trellis.device)
         ext.reconstruct_had_slice(w, self.trellis, self.suh, self.svh, self.K, self.mcg, self.mul1, 0)
@@ -251,6 +290,19 @@ class LinearEXL3:
         on both linears."""
         rows = x.numel() // x.shape[-1]
         x2 = x.view(rows, self.in_features)
+        g8, u8 = self.int8_eligible(rows), up.int8_eligible(rows)
+        if g8 or u8:
+            z = torch.empty((rows, self.out_features), dtype = torch.half, device = x.device)
+            # The fused INT8 SwiGLU kernel needs two activation operands (gate and up have different suh) and runs
+            # slower than two plain INT8 GEMMs + silu_mul; EXL3_IGEMM_SWIGLU=1 enables it (experiments)
+            if g8 and u8 and int8_swiglu and \
+                    ext.igemm_tma(*self._int8_operands(x2), *up._int8_operands(x2), z, 3, act_limit, -1):
+                return z.view(x.shape[:-1] + (self.out_features,))
+            # mixed precision (policy) or not covered: each projection on its own path
+            g = self.reconstruct_hgemm(x2, torch.half)
+            u = up.reconstruct_hgemm(x2, torch.half)
+            ext.silu_mul(g, u, z, act_limit)
+            return z.view(x.shape[:-1] + (self.out_features,))
         wg = self._reconstruct_full_had()
         wu = up._reconstruct_full_had()
         z = torch.empty((rows, self.out_features), dtype = torch.half, device = x.device)
