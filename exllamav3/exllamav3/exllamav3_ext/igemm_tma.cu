@@ -3,8 +3,8 @@
 //
 //   C[m, n] = sum_kb sa[kb, m] * sw[kb, n] * sum_{k in kb} xq[m, k] * wq[n, k]
 //
-// xq [M, K] int8 (packed rows), wq [N, K] int8 (packed rows, i.e. the col-major B operand), sa [K/128, M] fp32,
-// sw [K/128, N] fp32. Each 128-K block is accumulated exactly in int32 (|sum| <= 128 * 127^2 < 2^22) and promoted to
+// xq [M, K] int8 (packed rows), wq [N, K] int8 (packed rows, i.e. the col-major B operand), sa [K/128, ld_sa] fp32,
+// sw [K/128, N] fp32, both in the block-scale layout of igemm_layout.cuh (fragment order by default). Each 128-K block is accumulated exactly in int32 (|sum| <= 128 * 127^2 < 2^22) and promoted to
 // the fp32 accumulator with its scale product. The int32 accumulator starts at the bit pattern of 1.5 * 2^23, so
 // the promotion is one FADD (exact int -> float) + FMUL + FFMA, no I2F.
 //
@@ -27,6 +27,7 @@
 #include "util.cuh"
 #include "cuda_drv.h"
 #include "gemm_epilogue.cuh"
+#include "igemm_layout.cuh"
 #include "quant/hadamard_inner.cuh"
 #include "quant/exl3_devctx.cuh"
 #include <cstdlib>
@@ -133,7 +134,7 @@ __device__ __forceinline__ void mma_s8(int* d, const uint32_t* a, const uint32_t
 constexpr int MAGIC_I = 0x4B400000;     // bit pattern of 12582912.0f = 1.5 * 2^23
 constexpr float MAGIC_F = 12582912.0f;
 
-template <class C, int EPI>
+template <class C, int EPI, bool FO>
 __global__ void __launch_bounds__(C::THREADS, 1)
 igemm_kernel
 (
@@ -146,7 +147,7 @@ igemm_kernel
     const float* __restrict__ sw,
     const float* __restrict__ sw2,
     void* __restrict__ out,
-    int M, int N, int K, int ldc,
+    int M, int N, int K, int ldc, int ld_sa,
     float act_limit
 )
 {
@@ -212,20 +213,31 @@ igemm_kernel
     const int a_row = lane & 15, a_kc = lane >> 4;
     const int b_row = (lane & 7) + ((lane >> 4) << 3), b_kc = (lane >> 3) & 1;
     const int g = lane >> 2, t = lane & 3;
-    // Scale pointers: this thread's rows (clamped: rows >= M hold zero-filled activations) and weight columns
+    // Scale pointers: this thread's rows (plain layout: clamped, rows >= M hold zero-filled activations; FO: rows
+    // >= M map into the padded tile and only reach accumulators that are never stored) and weight columns (the
+    // e = 0, 1 pair is adjacent in both layouts)
     const float* pa[MT][2];
     const float* pw[NT];
     #pragma unroll
     for (int i = 0; i < MT; ++i)
         #pragma unroll
         for (int h = 0; h < 2; ++h)
-            pa[i][h] = sa_p + min(m0 + wm * WM + i * 16 + g + h * 8, M - 1);
+        {
+            const int r = m0 + wm * WM + i * 16 + g + h * 8;
+            pa[i][h] = sa_p + (FO ? igemm_fo_row(r) : min(r, M - 1));
+        }
     #pragma unroll
     for (int j = 0; j < NT; ++j)
     {
         const int c = wn * WN + j * 8 + t * 2;                     // column within the CTA's B tile
-        pw[j] = sw_p + (EPI == EPI_SWIGLU ? n0 + (c % (BN / 2)) : n0 + c);
+        const int n = EPI == EPI_SWIGLU ? n0 + (c % (BN / 2)) : n0 + c;
+        pw[j] = sw_p + (FO ? igemm_fo_col(n) : n);
     }
+    // FO with the default tiling: the 8 activation and 8 weight scales of a block are two float4 each
+    constexpr bool VEC = FO && EPI != EPI_SWIGLU && C::WARPS_M == 2 && C::WARPS_N == 4 && MT == 4 && NT == 4 &&
+                         BM == 128 && BN == 128;
+    const float* pa_v = sa_p + m0 + (wm * 8 + g) * 8;
+    const float* pw_v = sw_p + n0 + (wn * 4 + t) * 8;
 
     float acc[MT][NT][4];
     #pragma unroll
@@ -245,16 +257,36 @@ igemm_kernel
         if (last_of_block)
         {
             const size_t kb = kt / C::KT_PER_BLOCK;
-            #pragma unroll
-            for (int i = 0; i < MT; ++i)
-                #pragma unroll
-                for (int h = 0; h < 2; ++h)
-                    s_a[i][h] = __ldg(pa[i][h] + kb * M);
-            #pragma unroll
-            for (int j = 0; j < NT; ++j)
+            if constexpr (VEC)
             {
-                const float2 w2 = __ldg(reinterpret_cast<const float2*>(pw[j] + kb * N));
-                s_w[j][0] = w2.x; s_w[j][1] = w2.y;
+                const float4 a0 = __ldg(reinterpret_cast<const float4*>(pa_v + kb * ld_sa));
+                const float4 a1 = __ldg(reinterpret_cast<const float4*>(pa_v + kb * ld_sa + 4));
+                s_a[0][0] = a0.x; s_a[0][1] = a0.y; s_a[1][0] = a0.z; s_a[1][1] = a0.w;
+                s_a[2][0] = a1.x; s_a[2][1] = a1.y; s_a[3][0] = a1.z; s_a[3][1] = a1.w;
+            }
+            else
+            {
+                #pragma unroll
+                for (int i = 0; i < MT; ++i)
+                    #pragma unroll
+                    for (int h = 0; h < 2; ++h)
+                        s_a[i][h] = __ldg(pa[i][h] + kb * ld_sa);
+            }
+            if constexpr (VEC)
+            {
+                const float4 w0 = __ldg(reinterpret_cast<const float4*>(pw_v + kb * N));
+                const float4 w1 = __ldg(reinterpret_cast<const float4*>(pw_v + kb * N + 4));
+                s_w[0][0] = w0.x; s_w[0][1] = w0.y; s_w[1][0] = w0.z; s_w[1][1] = w0.w;
+                s_w[2][0] = w1.x; s_w[2][1] = w1.y; s_w[3][0] = w1.z; s_w[3][1] = w1.w;
+            }
+            else
+            {
+                #pragma unroll
+                for (int j = 0; j < NT; ++j)
+                {
+                    const float2 w2 = __ldg(reinterpret_cast<const float2*>(pw[j] + kb * N));
+                    s_w[j][0] = w2.x; s_w[j][1] = w2.y;
+                }
             }
         }
 
@@ -406,12 +438,17 @@ static CUtensorMap make_map(const void* ptr, uint64_t inner, uint64_t outer, uin
     return m;
 }
 
-static bool operand_ok(const at::Tensor& q, const at::Tensor& s, int64_t rows, int64_t K, const at::Device& dev)
+// act: activation operand (scale rows may be padded: ld_sa = s.size(1) >= rows, FO needs whole 128-row tiles)
+static bool operand_ok(const at::Tensor& q, const at::Tensor& s, int64_t rows, int64_t K, const at::Device& dev,
+                       bool act, bool fo)
 {
     if (!q.is_cuda() || q.device() != dev || q.dtype() != at::kChar || q.dim() != 2) return false;
     if (q.size(0) != rows || q.size(1) != K || !q.is_contiguous() || ((uintptr_t) q.data_ptr() & 15)) return false;
     if (!s.is_cuda() || s.device() != dev || s.dtype() != at::kFloat || s.dim() != 2) return false;
-    if (s.size(0) != K / 128 || s.size(1) != rows || !s.is_contiguous() || ((uintptr_t) s.data_ptr() & 7)) return false;
+    if (s.size(0) != K / 128 || !s.is_contiguous() || ((uintptr_t) s.data_ptr() & (fo ? 15 : 7))) return false;
+    if (act ? (s.size(1) < (fo ? (rows + 127) / 128 * 128 : rows) || (fo && s.size(1) % 4)) : s.size(1) != rows)
+        return false;
+    if (s.size(1) > std::numeric_limits<int>::max() / 2) return false;
     return true;
 }
 
@@ -424,9 +461,10 @@ static bool covered(const at::Tensor& xq, const at::Tensor& sa, const at::Tensor
     if (M < 1 || K < 128 || K % 128 || N < 1) return false;
     const int bn = epi == EPI_SWIGLU ? C::BN / 2 : C::BN;
     if (N % bn) return false;
+    const bool fo = igemm_scales_fo();
     if (M > std::numeric_limits<int>::max() / 2 || K > std::numeric_limits<int>::max() / 2 ||
         N > std::numeric_limits<int>::max() / 2) return false;
-    if (!operand_ok(xq, sa, M, K, xq.device()) || !operand_ok(wq, sw, N, K, xq.device())) return false;
+    if (!operand_ok(xq, sa, M, K, xq.device(), true, fo) || !operand_ok(wq, sw, N, K, xq.device(), false, fo)) return false;
     if (!c.is_cuda() || c.device() != xq.device()) return false;
     if (c.dtype() != at::kHalf && c.dtype() != at::kFloat) return false;
     if ((epi == EPI_F32_ADD || epi == EPI_F32) && c.dtype() != at::kFloat) return false;
@@ -437,12 +475,12 @@ static bool covered(const at::Tensor& xq, const at::Tensor& sa, const at::Tensor
     return true;
 }
 
-template <class C, int EPI>
-static void launch(const at::Tensor& xq, const at::Tensor& sa, const at::Tensor& wq, const at::Tensor& sw,
+template <class C, int EPI, bool FO>
+static void launch_fo(const at::Tensor& xq, const at::Tensor& sa, const at::Tensor& wq, const at::Tensor& sw,
                    const at::Tensor* xq2, const at::Tensor* sa2, const at::Tensor* wq2, const at::Tensor* sw2,
                    const at::Tensor& c, float act_limit, cudaStream_t stream)
 {
-    auto kern = igemm_kernel<C, EPI>;
+    auto kern = igemm_kernel<C, EPI, FO>;
     static std::once_flag attr_set[MAX_DEVICES];
     const int device = xq.device().index();
     TORCH_CHECK(device >= 0 && device < MAX_DEVICES, "igemm_tma: device index");
@@ -461,8 +499,17 @@ static void launch(const at::Tensor& xq, const at::Tensor& sa, const at::Tensor&
         tm_a, tm_a2, tm_b, tm_b2,
         (const float*) sa.data_ptr(), (const float*) (sa2 ? sa2->data_ptr() : sa.data_ptr()),
         (const float*) sw.data_ptr(), (const float*) (sw2 ? sw2->data_ptr() : sw.data_ptr()),
-        c.data_ptr(), M, N, K, (int) c.stride(0), act_limit);
+        c.data_ptr(), M, N, K, (int) c.stride(0), (int) sa.size(1), act_limit);
     cuda_check(cudaPeekAtLastError());
+}
+
+template <class C, int EPI>
+static void launch(const at::Tensor& xq, const at::Tensor& sa, const at::Tensor& wq, const at::Tensor& sw,
+                   const at::Tensor* xq2, const at::Tensor* sa2, const at::Tensor* wq2, const at::Tensor* sw2,
+                   const at::Tensor& c, float act_limit, cudaStream_t stream)
+{
+    if (igemm_scales_fo()) launch_fo<C, EPI, true>(xq, sa, wq, sw, xq2, sa2, wq2, sw2, c, act_limit, stream);
+    else launch_fo<C, EPI, false>(xq, sa, wq, sw, xq2, sa2, wq2, sw2, c, act_limit, stream);
 }
 
 // EXL3_PREFILL_INT8_GEMM: 0 = off; the INT8 path is only built for compute capability 12.x
@@ -503,7 +550,7 @@ static bool run_swiglu(const at::Tensor& xq, const at::Tensor& sa, const at::Ten
 
 __global__ void __launch_bounds__(256)
 quant_act_kernel(const half* __restrict__ x, const half* __restrict__ suh, int8_t* __restrict__ xq,
-                 float* __restrict__ sa, int M, int K, int ldx)
+                 float* __restrict__ sa, int M, int K, int ldx, int ld_sa, bool fo)
 {
     const int KB = K / 128;
     const int wid = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
@@ -528,12 +575,13 @@ quant_act_kernel(const half* __restrict__ x, const half* __restrict__ suh, int8_
     auto q8 = [&] (float h) { return (uint32_t) (max(-127, min(127, __float2int_rn(h * inv))) & 0xff); };
     const uint32_t w = q8(h0) | (q8(h1) << 8) | (q8(h2) << 16) | (q8(h3) << 24);
     reinterpret_cast<uint32_t*>(xq + (size_t) m * K + kb * 128)[lane] = w;
-    if (lane == 0) sa[(size_t) kb * M + m] = amax / 127.f;
+    if (lane == 0) sa[(size_t) kb * ld_sa + (fo ? igemm_fo_row(m) : m)] = amax / 127.f;
 }
 
 } // namespace igemm
 
-// x [M, K] fp16 (rows may be strided, 8-byte aligned), suh [K] fp16 -> xq [M, K] int8, sa [K/128, M] fp32
+// x [M, K] fp16 (rows may be strided, 8-byte aligned), suh [K] fp16 -> xq [M, K] int8, sa [K/128, ld_sa] fp32 in the
+// GEMM's block-scale layout (igemm_layout.cuh; ld_sa = sa.size(1) >= M, rounded up to 128 for the fragment order)
 void int8_quant_act(at::Tensor x, at::Tensor suh, at::Tensor xq, at::Tensor sa)
 {
     const at::cuda::OptionalCUDAGuard device_guard(x.device());
@@ -548,13 +596,15 @@ void int8_quant_act(at::Tensor x, at::Tensor suh, at::Tensor xq, at::Tensor sa)
     TORCH_CHECK(x.stride(0) % 4 == 0 && ((uintptr_t) x.data_ptr() & 7) == 0, "int8_quant_act: x alignment");
     TORCH_CHECK(suh.numel() == K, "int8_quant_act: suh size");
     TORCH_CHECK(xq.is_contiguous() && xq.size(0) == M && xq.size(1) == K, "int8_quant_act: xq shape");
-    TORCH_CHECK(sa.is_contiguous() && sa.size(0) == K / 128 && sa.size(1) == M, "int8_quant_act: sa shape");
+    const bool fo = igemm_scales_fo();
+    TORCH_CHECK(sa.is_contiguous() && sa.size(0) == K / 128 && sa.size(1) >= (fo ? (M + 127) / 128 * 128 : M),
+                "int8_quant_act: sa shape");
     if (!M) return;
     const int64_t warps = (int64_t) M * (K / 128);
     const int blocks = (int) ((warps * 32 + 255) / 256);
     igemm::quant_act_kernel<<<blocks, 256, 0, stream>>>(
         (const half*) x.data_ptr(), (const half*) suh.data_ptr(), (int8_t*) xq.data_ptr(), (float*) sa.data_ptr(),
-        M, K, (int) x.stride(0));
+        M, K, (int) x.stride(0), (int) sa.size(1), fo);
     cuda_check(cudaPeekAtLastError());
 }
 

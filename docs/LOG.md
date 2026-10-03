@@ -207,3 +207,23 @@ noise), verdict (kept / reverted / neutral), commit.
   permission in the rootless container).
 - Rejected without building: f32x2 packed FMA for the promotion — compiles for sm_120 but runs at half rate (emulated;
   `results/scratch/ffma2.cu` microbench: 47.7 vs 95.4 TFLOPS).
+
+## 2026-10-03 — INT8 GEMM block-scale overhead (07 §2): fragment-ordered scale layout (KEPT)
+- Hypothesis (06 §6.2): the ~8% gap to the no-scale mainloop is MMA drain + promotion burst at each 128-K block end.
+  **Wrong.** Timing-only variants (sustained, M 2048, gate/up | down TOPS): current 462 | 478; constant scales
+  (no scale loads, all 128 FFMAs kept) 502 | 521 (= the no-scale ceiling); scale loads kept but 1-FFMA promotion
+  (makes the 8 s_a loads dead) 499 | 520; warps 4–7 started 2 µs late (phase-shifted promotions) 456 | 474 (no
+  effect); 4 vector loads (same bytes) instead of 8 scalar s_a + 4 float2 s_w 471 | 492; the same prefetched one block
+  ahead 468 | 489 (not latency); vector loads that always hit L1 481 | 501. So the cost is the 12 scattered per-thread
+  scale loads per block (L1-miss path + instructions), not the FFMAs.
+- REJECTED: two-phase "split" mainloop (H0 MMAs || H1 promotion and vice versa, B fragments loaded twice): 433 | 450,
+  −6% (bit-identical). Activation scales via a 1D bulk copy into the stage ring + LDS (`SA_SMEM`): +1% gate/up, 0
+  elsewhere; with fragment order 469 | 487 (< plain FO). Both removed.
+- KEPT: fragment-ordered ("FO") block-scale layout (`igemm_layout.cuh`): within each 128-row tile of `sa` (rows padded
+  to 128) and 128-column tile of `sw`, a GEMM thread's 8 scales per block are contiguous → 2 + 2 `LDG.128` instead of
+  8 + 4 loads. Producers (`int8_quant_act`, both `reconstruct_int8h` kernels) write it; non-default tilings read it via
+  the index functions. `EXL3_IGEMM_FO=0` = plain layout. Sustained TOPS 477 / 497 / 470 (gate/up, down, qkv; was
+  461 / 480 / 458, +3%). Bit-identical (igemm_test all shapes/M incl. 1501; chunk_numerics 16k FO=0 vs 1 bit-exact;
+  correctness --strict PASS; int8-ab KL 3.01e-3 unchanged).
+- Paired ABAB (FO=0 vs 1): +2.2 / +2.1 / +1.6% at 2k / 8k / 32k (3 rounds, ranges +1.5..+2.3), +0.9% at 128k (2
+  rounds). 6,809 / 6,455 / 5,383 / 3,150 tok/s.

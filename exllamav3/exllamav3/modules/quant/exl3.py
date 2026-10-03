@@ -270,7 +270,8 @@ class LinearEXL3:
         rows, k, n = x2.shape[0], self.in_features, self.out_features
         dev = x2.device
         xq = torch.empty((rows, k), dtype = torch.int8, device = dev)
-        sa = torch.empty((k // 128, rows), dtype = torch.float, device = dev)
+        # scale rows padded to whole 128-row tiles (fragment-ordered block-scale layout, see igemm_layout.cuh)
+        sa = torch.empty((k // 128, (rows + 127) // 128 * 128), dtype = torch.float, device = dev)
         ext.int8_quant_act(x2, self.suh, xq, sa)
         wq = torch.empty((n, k), dtype = torch.int8, device = dev)
         sw = torch.empty((k // 128, n), dtype = torch.float, device = dev)

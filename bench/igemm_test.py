@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import time
 
@@ -36,6 +37,30 @@ def operands(M, N, K, dev = "cuda", seed = 0):
     sa = torch.rand((K // 128, M), device = dev, generator = g) * 1e-3 + 1e-4
     sw = torch.rand((K // 128, N), device = dev, generator = g) * 1e-3 + 1e-4
     return xq, sa, wq, sw
+
+
+def fo_row(m):
+    r = m & 127
+    return (m & ~127) + ((r >> 6) * 8 + (r & 7)) * 8 + ((r >> 4) & 3) * 2 + ((r >> 3) & 1)
+
+
+def fo_col(n):
+    c = n & 127
+    return (n & ~127) + ((c >> 5) * 4 + ((c >> 1) & 3)) * 8 + ((c >> 3) & 3) * 2 + (c & 1)
+
+
+def to_layout(sa, sw):
+    """Natural [K/128, M] / [K/128, N] scales -> the kernel's block-scale layout (igemm_layout.cuh): fragment order
+    with 128-row padding unless EXL3_IGEMM_FO=0"""
+    if os.environ.get("EXL3_IGEMM_FO", "1") == "0":
+        return sa, sw
+    kb, M = sa.shape
+    N = sw.shape[1]
+    sap = torch.zeros((kb, (M + 127) // 128 * 128), device = sa.device)
+    sap[:, fo_row(torch.arange(M, device = sa.device))] = sa
+    swp = torch.empty_like(sw)
+    swp[:, fo_col(torch.arange(N, device = sw.device))] = sw
+    return sap, swp
 
 
 def reference(xq, sa, wq, sw):
@@ -90,6 +115,7 @@ def main():
         for M in Ms:
             xq, sa, wq, sw = operands(M, N, K)
             ref = reference(xq, sa, wq, sw)
+            sa, sw = to_layout(sa, sw)
             scale = ref.abs().max().item()
             for cfg in cfgs:
                 c32 = torch.empty(M, N, device = "cuda")
@@ -110,6 +136,8 @@ def main():
             for M in Ms:
                 xq, sa, wq, sw = operands(M, N, K, seed = 1)
                 xq2, sa2, wq2, sw2 = operands(M, N, K, seed = 2)
+                sa, sw = to_layout(sa, sw)
+                sa2, sw2 = to_layout(sa2, sw2)
                 for lim in (0.0, 8.0):
                     g16 = torch.empty(M, N, device = "cuda", dtype = torch.half)
                     u16 = torch.empty_like(g16)
@@ -132,6 +160,7 @@ def main():
     rows = []
     for name, N, K in shapes:
         xq, sa, wq, sw = operands(M, N, K)
+        sa, sw = to_layout(sa, sw)
         c16 = torch.empty(M, N, device = "cuda", dtype = torch.half)
         flop = 2 * M * N * K
         r = {"shape": name, "M": M, "N": N, "K": K}
@@ -140,6 +169,7 @@ def main():
             r[f"igemm_cfg{cfg}"] = round(flop / us / 1e6, 1); r[f"igemm_cfg{cfg}_smi"] = smi()
         if name == "mlp.gate/up":
             xq2, sa2, wq2, sw2 = operands(M, N, K, seed = 2)
+            sa2, sw2 = to_layout(sa2, sw2)
             for cfg in (3, 4):
                 us = timeit(lambda: ext.igemm_tma(xq, sa, wq, sw, xq2, sa2, wq2, sw2, c16, 3, 0.0, cfg), args.sustain)
                 r[f"swiglu_cfg{cfg}"] = round(2 * flop / us / 1e6, 1); r[f"swiglu_cfg{cfg}_smi"] = smi()
