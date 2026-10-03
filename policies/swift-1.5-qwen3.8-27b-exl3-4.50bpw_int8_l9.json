@@ -1,0 +1,18 @@
+{
+ "fp16": [
+  "^model\\.language_model\\.layers\\.34\\.",
+  "^model\\.language_model\\.layers\\.35\\.",
+  "^model\\.language_model\\.layers\\.36\\.",
+  "^model\\.language_model\\.layers\\.37\\.",
+  "^model\\.language_model\\.layers\\.38\\.",
+  "^model\\.language_model\\.layers\\.39\\."
+ ],
+ "source": "bench/int8_study.py layer-greedy",
+ "fp16_flop_frac": 0.0935344827586207,
+ "mean_kl": 0.00217664847150445,
+ "top1": 0.987548828125,
+ "ranking": "results/numerics/20261003T105931Z_int8_study.json",
+ "model": "Swift-1.5-Qwen3.8-27B-exl3-SC-4.50bpw",
+ "copied_from": "results/numerics/20261003T113616Z_int8_policy_l9.json",
+ "note": "Production INT8 prefill policy (user decision 2026-10-03): decoder layers 34-39 stay FP16 (9.4% of prefill FLOPs); real-kernel KL 2.27e-3 vs FP16 (all-INT8 3.01e-3). Use with EXL3_PREFILL_INT8_POLICY=<this file>."
+}

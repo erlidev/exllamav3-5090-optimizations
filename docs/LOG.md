@@ -165,3 +165,13 @@ noise), verdict (kept / reverted / neutral), commit.
   Recommendation: code default all-INT8; production model → l9.
 - REVERTED (not committed): residual-add epilogue re-test on INT8 −0.3..−0.4% (ABAB 3 rounds).
 - Chunk 4096 under INT8: +5.1 / +4.4 / −0.3% at 8k/32k/128k, KL 2.7e-4 vs 2048 → still a user decision.
+
+## 2026-10-03 — user decision: production = l9 partial-INT8 policy, chunk 2048
+- Production config: INT8 prefill with the `l9` policy (`06` §4; layers 34–39 FP16, real-kernel KL 2.27e-3 vs FP16,
+  +45% at 8k vs FP16) and chunk size 2048 (4096 rejected).
+- Policy copied to a stable path: `policies/swift-1.5-qwen3.8-27b-exl3-4.50bpw_int8_l9.json` (original
+  `results/numerics/20261003T113616Z_int8_policy_l9.json` kept as is).
+- The bench defaults to it (`bench/__init__.py` sets `EXL3_PREFILL_INT8_POLICY` unless the caller sets it or
+  `EXL3_PREFILL_INT8_FP16`); `EXL3OPT_INT8_POLICY=all|fp16|<path>` switches. `env.prefill_int8.policy/policy_file`
+  are recorded in every result. No layer indices in exllamav3 code.
+- From here on, end-to-end prefill A/Bs use l9 as the primary config; kernel-level work may be measured on all-INT8.

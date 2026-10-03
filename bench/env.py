@@ -106,6 +106,8 @@ def prefill_int8() -> dict | None:
         from exllamav3.modules.quant import exl3_int8
         d = exl3_int8.describe()
         d["active_on_device0"] = bool(torch.cuda.is_available() and exl3_int8.enabled(torch.device("cuda", 0)))
+        d["policy"] = os.environ.get("EXL3OPT_INT8_POLICY_EFFECTIVE")
+        d["policy_file"] = os.environ.get("EXL3_PREFILL_INT8_POLICY")
         return d
     except Exception as e:  # older trees
         return {"error": str(e)}

@@ -147,6 +147,16 @@ reference together with that file if the cache is ever reset.
   rotated basis). Per-layer SQNR + end-to-end KL/top-1/PPL vs the FP16 path (~10 min).
 - `bench/mma_rate.cu`: register-only MMA issue-rate microbenchmark (`nvcc -arch=sm_120a`).
 
+## Production INT8 policy (bench default)
+User decision (2026-10-03): production runs the **l9 partial-INT8 policy** (`06` §4: decoder layers 34–39 FP16, 9.4% of
+prefill FLOPs) with **chunk size 2048**. `bench/__init__.py` therefore sets
+`EXL3_PREFILL_INT8_POLICY=policies/swift-1.5-qwen3.8-27b-exl3-4.50bpw_int8_l9.json` for every `python -m bench...`
+unless the caller sets `EXL3_PREFILL_INT8_POLICY` / `EXL3_PREFILL_INT8_FP16` itself. `EXL3OPT_INT8_POLICY=all` runs
+all-INT8 (kernel-level work), `=fp16` the FP16 prefill path (`EXL3_PREFILL_INT8=0`), `=<path>` any policy file.
+`env.prefill_int8` in every result records `policy` / `policy_file` and the effective keep-list. The layer indices
+live only in the policy file. Comparison baseline from then on: `results/baseline_l9.json` (quick) plus a full run
+(see LOG); older baselines (`baseline.json`, all-INT8 / FP16 runs) are kept.
+
 ## INT8 prefill tools (06-int8-prefill)
 The INT8 prefill path (`exllamav3/modules/quant/exl3_int8.py`) is **on by default on sm_120** for prefill GEMMs with
 >= 1024 rows; `EXL3_PREFILL_INT8=0` restores the FP16 path. It is not bit-identical (KL ~3e-3 vs FP16 on 2048-token
