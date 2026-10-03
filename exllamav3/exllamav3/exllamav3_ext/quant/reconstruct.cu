@@ -8,6 +8,7 @@
 #include "exl3_dq.cuh"
 #include "bits_k.cuh"
 #include "hadamard_inner.cuh"
+#include "../igemm_layout.cuh"
 #include <cstdlib>
 #include <algorithm>
 
@@ -419,7 +420,8 @@ void reconstruct_int8h_kernel
     int packed_blocks_n,
     int packed_n_offset,
     int size_k,
-    int size_n
+    int size_n,
+    bool fo
 )
 {
     constexpr int packed_size = 16 * K + (HALF ? 8 : 0);
@@ -484,7 +486,15 @@ void reconstruct_int8h_kernel
                                 __uint_as_float(colmax[lane_id * 4 + 1]) / 127.0f,
                                 __uint_as_float(colmax[lane_id * 4 + 2]) / 127.0f,
                                 __uint_as_float(colmax[lane_id * 4 + 3]) / 127.0f);
-        *((float4*) (g_sw + (size_t) kb * size_n + nb * 128 + lane_id * 4)) = sc;
+        float* sw_row = g_sw + (size_t) kb * size_n;
+        if (fo)
+        {
+            const int n = nb * 128 + lane_id * 4;
+            sw_row[igemm_fo_col(n + 0)] = sc.x; sw_row[igemm_fo_col(n + 1)] = sc.y;
+            sw_row[igemm_fo_col(n + 2)] = sc.z; sw_row[igemm_fo_col(n + 3)] = sc.w;
+        }
+        else
+            *((float4*) (sw_row + nb * 128 + lane_id * 4)) = sc;
     }
 
     // Pass 2: quantize; row R's 128 INT8 values go to bytes [R * 256, R * 256 + 128) of the shared tile, word index
@@ -555,7 +565,8 @@ void reconstruct_int8h_v2_kernel
     int packed_blocks_n,
     int packed_n_offset,
     int size_k,
-    int size_n
+    int size_n,
+    bool fo
 )
 {
     static_assert(RH_THREADS == 256, "one warp per 16-row band");
@@ -678,8 +689,18 @@ void reconstruct_int8h_v2_kernel
     #pragma unroll
     for (int e = 0; e < 4; ++e) inv[e] = m[e] > 0.0f ? 127.0f / m[e] : 0.0f;
     if (warp_id == 0)
-        *((float4*) (g_sw + (size_t) kb * size_n + nb * 128 + lane_id * 4)) =
-            make_float4(m[0] / 127.0f, m[1] / 127.0f, m[2] / 127.0f, m[3] / 127.0f);
+    {
+        float* sw_row = g_sw + (size_t) kb * size_n;
+        if (fo)
+        {
+            const int n = nb * 128 + lane_id * 4;
+            #pragma unroll
+            for (int e = 0; e < 4; ++e) sw_row[igemm_fo_col(n + e)] = m[e] / 127.0f;
+        }
+        else
+            *((float4*) (sw_row + nb * 128 + lane_id * 4)) =
+                make_float4(m[0] / 127.0f, m[1] / 127.0f, m[2] / 127.0f, m[3] / 127.0f);
+    }
 
     // Pass 2: quantize (row word: byte e = column lane * 4 + e), 4x4 byte transposes, 16-byte column stores
     uint32_t wr[16];
@@ -995,7 +1016,7 @@ void reconstruct_batch
 
 /*
 INT8 reconstruct (half-rotated basis, see reconstruct_int8h_kernel): wq [N, K] int8, sw [K / 128, N] fp32 from the
-trellis of a [K, N] EXL3 tensor; both dims multiples of 128. n_offset slices along n (svh pre-offset by the caller,
+trellis of a [K, N] EXL3 tensor; both dims multiples of 128. sw is in the GEMM's block-scale layout (igemm_layout.cuh). n_offset slices along n (svh pre-offset by the caller,
 wq / sw hold only the slice).
 */
 void reconstruct_int8h
@@ -1051,7 +1072,8 @@ void reconstruct_int8h
         packed.size(1),
         (int) (n_offset / 16),
         size_k,
-        size_n
+        size_n,
+        igemm_scales_fo()
     );
     cuda_check(cudaPeekAtLastError());
 }
