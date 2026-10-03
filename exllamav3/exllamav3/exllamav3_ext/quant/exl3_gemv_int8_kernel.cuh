@@ -966,14 +966,17 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
     __syncthreads();
 
     int col = nb256 * 256 + t;
-    for (int row = 0; row < size_m; ++row)
+    float acc[M] = {};
+    float corr[M] = {};
+    for (int sl0 = 0; sl0 < ksplit; sl0 += SQ_EPI_BATCH)
     {
-        float acc = 0.0f;
-        float corr = 0.0f;
-        for (int sl0 = 0; sl0 < ksplit; sl0 += SQ_EPI_BATCH)
+        // All rows' loads of the batch are issued before any of them is consumed
+        int v[M][SQ_EPI_BATCH];
+        int v2[M][SQ_EPI_BATCH];
+        #pragma unroll
+        for (int row = 0; row < M; ++row)
         {
-            int v[SQ_EPI_BATCH];
-            int v2[SQ_EPI_BATCH];
+            if (row >= size_m) break;
             #pragma unroll
             for (int j = 0; j < SQ_EPI_BATCH; ++j)
             {
@@ -981,10 +984,15 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
                 if (sl < ksplit)
                 {
                     const int* p = partials + (size_t) (sl * M + row) * pstride + col;
-                    v[j] = __ldcg(p);
-                    if constexpr (residual) v2[j] = __ldcg(p + size_n);
+                    v[row][j] = __ldcg(p);
+                    if constexpr (residual) v2[row][j] = __ldcg(p + size_n);
                 }
             }
+        }
+        #pragma unroll
+        for (int row = 0; row < M; ++row)
+        {
+            if (row >= size_m) break;
             #pragma unroll
             for (int j = 0; j < SQ_EPI_BATCH; ++j)
             {
@@ -994,19 +1002,21 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
                     int4 qv = sh_qs[sl * M + row];
                     float q_s = __int_as_float(qv.x);
                     float suma = q_s * (float) qv.y;
-                    acc += q_s * (float) v[j];
+                    acc[row] += q_s * (float) v[row][j];
                     if constexpr (residual)
                     {
                         float q2_s = q_s * (1.0f / 254.0f);
                         suma += q2_s * (float) qv.z;
-                        acc += q2_s * (float) v2[j];
+                        acc[row] += q2_s * (float) v2[row][j];
                     }
-                    corr += aff * suma;
+                    corr[row] += aff * suma;
                 }
             }
         }
-        sh_tmp[row * 256 + t] = k_inv * acc + corr;
     }
+    #pragma unroll
+    for (int row = 0; row < M; ++row)
+        if (row < size_m) sh_tmp[row * 256 + t] = k_inv * acc[row] + corr[row];
     __syncthreads();
 
     int row = warp >> 1;
