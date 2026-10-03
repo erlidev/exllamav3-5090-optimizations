@@ -304,16 +304,23 @@ igemm_kernel
 
         if (last_of_block)
         {
+            // acc += (I * s_a) * s_w with I * s_a = fma(MAGIC + I, s_a, -MAGIC * s_a): two FFMAs per element (the
+            // rounding of MAGIC * s_a perturbs I by at most 0.5 units, far below the INT8 rounding error)
             #pragma unroll
             for (int i = 0; i < MT; ++i)
                 #pragma unroll
-                for (int j = 0; j < NT; ++j)
+                for (int h = 0; h < 2; ++h)
+                {
+                    const float sa_ = s_a[i][h], nb = -MAGIC_F * sa_;
                     #pragma unroll
-                    for (int e = 0; e < 4; ++e)
-                    {
-                        const float v = __int_as_float(ai[i][j][e]) - MAGIC_F;
-                        acc[i][j][e] = fmaf(v, s_a[i][e >> 1] * s_w[j][e & 1], acc[i][j][e]);
-                    }
+                    for (int j = 0; j < NT; ++j)
+                        #pragma unroll
+                        for (int e = 0; e < 2; ++e)
+                        {
+                            const float t = fmaf(__int_as_float(ai[i][j][h * 2 + e]), sa_, nb);
+                            acc[i][j][h * 2 + e] = fmaf(t, s_w[j][e], acc[i][j][h * 2 + e]);
+                        }
+                }
         }
     }
     // Last refill (stage of tile KT - 1 is not refilled; nothing pending): all TMA writes completed before the
