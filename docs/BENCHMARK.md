@@ -154,8 +154,8 @@ size 2048**: model-agnostic, no per-model calibration. The bench therefore uses 
 policy `policies/swift-1.5-qwen3.8-27b-exl3-4.50bpw_int8_l9.json`, `06` §4), `=fp16` (FP16 prefill path,
 `EXL3_PREFILL_INT8=0`) or `=<path>` (any policy file); a caller that sets `EXL3_PREFILL_INT8_POLICY` /
 `EXL3_PREFILL_INT8_FP16` itself is left alone (`policy` = `caller`). Every result records `policy` / `policy_file`
-and the effective keep-list. Comparison baseline from then on: `results/baseline_int8.json` (quick) plus a full run
-(see LOG); older baselines are kept.
+and the effective keep-list. Comparison baseline from then on: `results/baseline_int8.json` (quick) plus the full run
+`results/20261003T160424Z_baseline_int8_full.json` (see LOG); older baselines are kept.
 
 ## INT8 prefill tools (06-int8-prefill)
 The INT8 prefill path (`exllamav3/modules/quant/exl3_int8.py`) is **on by default on sm_120** for prefill GEMMs with

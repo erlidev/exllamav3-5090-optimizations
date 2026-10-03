@@ -185,3 +185,7 @@ noise), verdict (kept / reverted / neutral), commit.
   mechanism is unchanged. End-to-end A/Bs use all-INT8 as the primary config; the new comparison baseline is
   `results/baseline_int8.json` plus a full run. (A quick l9 run, `results/20261003T160103Z_baseline_l9.json`, had
   already finished; it is kept for reference but is not a baseline.)
+- Re-baseline (all-INT8, HEAD e00f4fe = INT8 path incl. 2-FFMA promotion): `results/baseline_int8.json` (quick,
+  = `20261003T160326Z_baseline_int8.json`) and `results/20261003T160424Z_baseline_int8_full.json` (full). Full:
+  prefill 6,912 / 6,222 / 5,167 / 4,247 / 3,092 tok/s at 2k / 8k / 32k / 64k / 128k; decode bs1 75.9 / 74.2 / 68.6 /
+  63.4 / 55.2 at 0 / 4k / 32k / 64k / 128k; MTP e2e 151.3, plain e2e 72.8. New comparison baseline; older ones kept.
