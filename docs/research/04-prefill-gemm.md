@@ -132,3 +132,88 @@ peak. That headroom is accuracy-free.
 - **Pursued instead: accuracy-preserving FP16 work** (§4). A faster FP16-accumulate GEMM that is **bit-identical**
   to `hgemm_f16acc` (same MMA instruction, same 32-K FP16 partial sums, same FP32 addition order; tiling does not
   change any output element's arithmetic), then the reconstruct/norm fusions.
+
+## 4. The FP16 GEMM is at the power wall; a bit-identical TMA kernel still gains 5%
+
+**Power, not scheduling, sets FP16 GEMM throughput here.** Sustained gate/up GEMMs (M 2048, N 17408, K 5120, random
+data, 4.5 s each) all sit at the 475 W cap:
+
+| kernel | TFLOPS / TOPS | SM clock |
+|---|---|---|
+| `hgemm_f16acc` (cp.async, 128×128, current) | 238 | 1.94 GHz |
+| new TMA kernel, 128×256 tile | 235 | 1.77 GHz |
+| new TMA kernel, 128×128 tile | 250 | 1.73 GHz |
+| cuBLAS FP16 (FP32 accumulate) | 190 | 2.29 GHz |
+| cuBLASLt FP8 (`_scaled_mm`) | 430 | 1.91 GHz |
+| cuBLASLt INT8 (`_int_mm`) | **522** | 1.72 GHz |
+
+A kernel that does more work per clock just runs at a lower clock. At ~1.75 GHz the FP16-accumulate peak is ~300
+TFLOPS, so `hgemm_f16acc` is already at ~80% of the power-limited ceiling. Only lower-energy math moves the GEMM:
+INT8 runs at 2.2× the FP16 path at the same 475 W, FP8 at 1.8×. Better FP16 kernels can win only in energy per FLOP
+(fewer shared-memory/register round trips, fewer CUDA-core ops), so the upside is single-digit percent.
+
+**`hgemm_tma.cu`** (commit `5f45df9`, sm_120 only):
+- TMA bulk-tensor loads with 128B swizzle into a 3-stage full/empty mbarrier ring. One producer warp issues them;
+  8 consumer warps do the MMAs, so the mainloop has no address math or `__syncthreads`.
+- 128×128×64 CTA tile, 64×32 warp tiles, token-fast raster.
+- The arithmetic per output element is unchanged: two chained `m16n8k16` FP16-accumulate MMAs per 32-K slice, then
+  `add.rn.f32.f16` into FP32 in K order. Outputs are **bit-identical** to `hgemm_f16acc` on every model shape and
+  for M = 512/1024/1500/2048, FP16 and FP32 outputs (`python -m bench.hgemm_bench`). `bench correctness --strict`
+  passes, and greedy MTP outputs are identical.
+- Routed from `hgemm_recon` (the reconstruct path) when rows ≥ 256 and the grid has ≥ 128 CTAs. Otherwise the old
+  kernel's 128×64 tile fills the GPU better (k/v projections below M 2048).
+- It follows `EXL3_HGEMM_F16ACC` (same numerics). `EXL3_HGEMM_TMA=0` disables it; `EXL3_HGEMM_TMA_CFG=n` forces one of
+  7 tile configs.
+- The driver API `cuTensorMapEncodeTiled` is resolved through `CudaDrv`, so there is still no libcuda link. No
+  `sm_120a` is needed.
+- In-model, the 128×128×64 / 3-stage config beat 128×256 (−5%), 4 consumer warps at 64×64 (−4%) and BK 32 with 4–6
+  stages (−1–2%). Interleaved norm/attention kernels leave power headroom, so the per-clock gain shows up more
+  in-model than in the back-to-back microbench (+2–6%).
+
+**Results** (full suite, same build, `EXL3_HGEMM_TMA=0` vs default, run back to back;
+`results/20261003T055444Z_tma-off-full.json` vs `results/20261003T055912Z_tma-on-full.json`):
+
+| prefill tok/s | 2k | 8k | 32k | 64k | 128k |
+|---|---|---|---|---|---|
+| before | 3,931 | 3,761 | 3,344 | 2,934 | 2,346 |
+| after | 4,239 | 3,952 | 3,490 | 3,034 | 2,394 |
+| Δ (noise ±2%) | +7.8% | +5.1% | +4.4% | +3.4% | +2.1% |
+
+Decode bs1/bs4/bs8, S=5 verify, MTP decode/acceptance and plain decode are all within ±0.1%. Greedy MTP output tokens
+are identical.
+
+**nsys, 8k prefill (4 × 2048 chunks)** vs 03's profile (`results/profiles/20261003T060411Z_prefill8k-tma_categories.json`):
+
+| category | before ms | after ms | Δ |
+|---|---|---|---|
+| weight GEMMs | 1,783.9 | 1,632.5 | −151 (−8.5%; 224 → 244 effective TFLOPS) |
+| weight dequant (reconstruct) | 184.0 | 186.8 | ≈ |
+| attention | 104.4 | 113.8 | (+9, thermal/noise; unchanged code) |
+| GDN | 58.9 | 60.4 | ≈ |
+| norms / elementwise | 81.3 | 85.8 | ≈ |
+| **total kernel time** | 2,215 | 2,082 | −6.0% |
+
+ninfer is still 2.9× faster at 8k (720 ms). The GEMM path is 1,819 vs 560 ms of that gap, and under the power cap
+almost all of it is the precision of the tensor-core math.
+
+## 5. Remaining work (ranked)
+
+1. **User decision: opt-in INT8 W8A8 prefill (`r i8b128·i8b128`).**
+   - Accuracy: KL 3.1e-3, top-1 98.5%, PPL change within noise. That is ~2.5× the KL that decode's default INT8
+     GEMV already costs, and 23× the FP16-KV yardstick.
+   - Speed: cuBLASLt INT8 reaches 522 TOPS under the cap vs our 244 FP16, so expect ≈ +70–90% prefill at 8k.
+   - Build:
+     - reconstruct to INT8 in the rotated basis with a per-(channel, 128-K) scale (writes half the bytes);
+     - a fused `had_r_128` + per-(token, 128-K) INT8 activation quant kernel;
+     - an IMMA GEMM (this TMA kernel with `s8` MMA) that promotes INT32 → FP32 every 128 K (magic-number convert +
+       FFMA by s_a·s_w);
+     - an output-side Hadamard + `svh` (epilogue or `had_r_128`).
+   - No `sm_120a` is needed.
+2. **Reconstruct into the GEMM producer** (03 option 5): 187 ms = 9% of prefill. It saves the 2-byte/weight
+   DRAM write + read per chunk. Under the power cap the trellis decode competes for energy, so the gain is uncertain
+   (est. 3–6%).
+3. **Norm/elementwise fusions** (86 ms vs ninfer's 13 ms per 8k): `act_mul` into the gate/up epilogue (gate+up as one
+   packed GEMM), residual add into the down/o epilogue, gated RMSNorm. Est. +2–3%.
+4. **Prefill attention on the 8-bit cache** (03 option 2): 114 ms at 8k, the dominant term at 128k.
+5. Small: the k/v projections (N 1024) still use `hgemm_f16acc` 128×64 or a cuBLAS kernel; split-K or a fused
+   q/k/v GEMM would fill the GPU.

@@ -1,0 +1,248 @@
+{
+ "sqlite": "results/profiles/20261003T060411Z_prefill8k-tma.sqlite",
+ "tokens": 8192,
+ "kernel_ms": 2081.825239,
+ "span_ms": 2106.9678,
+ "categories": {
+  "lm_head_sample": {
+   "ms": 0.0,
+   "ms_per_1k_tok": 0.0,
+   "pct": 0.0
+  },
+  "weight_dequant": {
+   "ms": 186.760446,
+   "ms_per_1k_tok": 22.797906005859375,
+   "pct": 8.97099537950217
+  },
+  "act_quant": {
+   "ms": 0.852259,
+   "ms_per_1k_tok": 0.1040355224609375,
+   "pct": 0.040938066463704736
+  },
+  "attention": {
+   "ms": 113.753955,
+   "ms_per_1k_tok": 13.885980834960938,
+   "pct": 5.4641452543173825
+  },
+  "gdn": {
+   "ms": 60.415837,
+   "ms_per_1k_tok": 7.374980102539063,
+   "pct": 2.902060935192649
+  },
+  "gemm": {
+   "ms": 1632.514683,
+   "ms_per_1k_tok": 199.28157751464846,
+   "pct": 78.41747003625409
+  },
+  "norm_elementwise": {
+   "ms": 85.84345,
+   "ms_per_1k_tok": 10.478936767578125,
+   "pct": 4.123470519611661
+  },
+  "other": {
+   "ms": 1.684609,
+   "ms_per_1k_tok": 0.2056407470703125,
+   "pct": 0.08091980865834819
+  }
+ },
+ "kernels": [
+  {
+   "name": "void tmagemm::gemm_kernel<tmagemm::Cfg<(int)128, (int)128, (int)64, (int)3, (int)2, (int)4>, (bool)0>(CUtensorMap_st, CUtensorMap_st, void *, int, int, int, int)",
+   "ms": 1000.30881,
+   "count": 888,
+   "category": "gemm"
+  },
+  {
+   "name": "void tmagemm::gemm_kernel<tmagemm::Cfg<(int)128, (int)128, (int)64, (int)3, (int)2, (int)4>, (bool)1>(CUtensorMap_st, CUtensorMap_st, void *, int, int, int, int)",
+   "ms": 627.906486,
+   "count": 700,
+   "category": "gemm"
+  },
+  {
+   "name": "_paged_attn_prefill_kernel",
+   "ms": 103.424772,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)5, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 95.792014,
+   "count": 760,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)4, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 86.437345,
+   "count": 684,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "void act_mul_kernel_h<(int)0>(const __half *, const __half *, __half *, float, unsigned long)",
+   "ms": 21.994099,
+   "count": 252,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void gated_rms_norm_kernel<(int)32, __half, __nv_bfloat16, float>(const __nv_bfloat16 *, const T3 *, T2 *, const T4 *, float, int, int, float, int, bool, int)",
+   "ms": 19.916963,
+   "count": 192,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64",
+   "ms": 17.929713,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void rms_norm_kernel<(int)2, float, __half, __nv_bfloat16, float>(const T2 *, const T4 *, T3 *, T5 *, float, int, int, float, float, int)",
+   "ms": 15.708284,
+   "count": 252,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "_causal_conv1d_update_slotted_output_kernel",
+   "ms": 13.042473,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<(int)4, at::native::CUDAFunctor_add<float>, std::array<char *, (unsigned long)3>>(int, T2, T3)",
+   "ms": 12.53794,
+   "count": 252,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "chunk_fwd_kernel_o",
+   "ms": 12.178282,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "chunk_gated_delta_rule_fwd_kkt_solve_kernel",
+   "ms": 8.077495,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void rms_norm_kernel<(int)0, float, __half, __nv_bfloat16, float>(const T2 *, const T4 *, T3 *, T5 *, float, int, int, float, float, int)",
+   "ms": 6.748341,
+   "count": 256,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "recompute_w_u_fwd_kernel",
+   "ms": 6.427382,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 12)]::operator ()() const::[lambda(c10::BFloat16) (instance 1)]>(at::TensorIteratorBase &, const T1 &)::[lambda(int) (instance 1)]>(int, T3)",
+   "ms": 5.807383,
+   "count": 576,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void cutlass::Kernel2<cutlass_80_tensorop_s16816gemm_f16_64x128_32x6_nn_align8>(T1::Params)",
+   "ms": 4.299387,
+   "count": 384,
+   "category": "gemm"
+  },
+  {
+   "name": "void rope_kernel<(int)2, (bool)1>(const __half *, __half *, const __half *, __half *, const float *, int, int, int, int, int, int, int, int, int, const unsigned int *, const unsigned int *, float, const void *, const void *, float, float, bool, int, float, int, int, int, int)",
+   "ms": 4.275181,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "_paged_attn_prefill_combine_kernel",
+   "ms": 3.362316,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)3, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 2.598634,
+   "count": 16,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "void dequant_cache_paged_kernel<(int)8, (int)8>(const unsigned int *, const __half *, __half *, const unsigned int *, const __half *, __half *, const unsigned int *, const unsigned int *, int, int, int, int, float, int, int)",
+   "ms": 2.288869,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void reconstruct_had_kernel<(int)6, (int)2, (bool)0>(__half *, const unsigned short *, const __half *, const __half *, int, int)",
+   "ms": 1.932453,
+   "count": 128,
+   "category": "weight_dequant"
+  },
+  {
+   "name": "mul_sigmoid_kernel_h(__half *, const __half *, unsigned long)",
+   "ms": 1.765668,
+   "count": 64,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "deinterleave_qg_kernel(const uint4 *, uint4 *, uint4 *, int, unsigned long)",
+   "ms": 1.684609,
+   "count": 64,
+   "category": "other"
+  },
+  {
+   "name": "l2norm_fwd_kernel",
+   "ms": 1.622982,
+   "count": 384,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<c10::BFloat16>, std::array<char *, (unsigned long)1>>(int, T2, T3)",
+   "ms": 0.910724,
+   "count": 240,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, float, float, float, (bool)0, float, float, float, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",
+   "ms": 0.852259,
+   "count": 384,
+   "category": "act_quant"
+  },
+  {
+   "name": "chunk_local_cumsum_scalar_kernel",
+   "ms": 0.660898,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<float>, std::array<char *, (unsigned long)1>>(int, T2, T3)",
+   "ms": 0.414656,
+   "count": 240,
+   "category": "norm_elementwise"
+  },
+  {
+   "name": "void quant_cache_paged_kernel<(int)8, (int)8>(const __half *, unsigned int *, __half *, const __half *, unsigned int *, __half *, const unsigned int *, const unsigned int *, int, int, float, int)",
+   "ms": 0.402817,
+   "count": 64,
+   "category": "attention"
+  },
+  {
+   "name": "void gated_delta_net_fused_op_2_kernel<__nv_bfloat16>(const float *, const float *, const __nv_bfloat16 *, const T1 *, __nv_bfloat16 *, float *, int, int, int, int, float)",
+   "ms": 0.291236,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "_causal_conv1d_update_slotted_state_kernel",
+   "ms": 0.185376,
+   "count": 192,
+   "category": "gdn"
+  },
+  {
+   "name": "void <unnamed>::elementwise_kernel_with_index<int, at::native::arange_cuda_out(const c10::Scalar &, const c10::Scalar &, const c10::Scalar &, at::Tensor &)::[lambda() (instance 1)]::operator ()() const::[lambda() (instance 3)]::operator ()() const::[lambda(long) (instance 1)]>(T1, T2, function_traits<T2>::result_type *)",
+   "ms": 0.039392,
+   "count": 64,
+   "category": "norm_elementwise"
+  }
+ ]
+}

@@ -97,3 +97,18 @@ noise), verdict (kept / reverted / neutral), commit.
   accuracy-preserving FP16 GEMM speed (current `hgemm_f16acc` ~220 TFLOPS ≈ 55% of peak).
 - Side finding: `torch._scaled_mm` rowwise with fp16 output is wrong on sm_120 in torch 2.11 (bf16 output and
   tensorwise are fine). cuBLASLt FP8 rowwise reaches 410–470 TFLOPS at our shapes.
+
+## 2026-10-03 — bit-identical TMA fp16-acc prefill GEMM on sm_120 (KEPT 5f45df9) — 04 §4
+- Hypothesis: `hgemm_f16acc` reaches only ~55% of the FP16-acc peak, so TMA + warp specialization + bigger tiles
+  could give ≥1.3× GEMM. Finding: sustained GEMMs are **power-bound** at 475 W. f16acc runs at 1.94 GHz; kernels
+  with more work per clock drop to 1.73–1.77 GHz. So f16acc is at ~80% of the power-limited ceiling. cuBLASLt under
+  the same cap: INT8 522 TOPS, FP8 430, FP16 f32-acc 190 (ours 238–250).
+- `hgemm_tma.cu`: TMA (128B swizzle) + 3-stage mbarrier ring, 1 producer + 8 consumer warps, 128×128×64 tile, same
+  per-element arithmetic (2 chained m16n8k16 f16-acc MMAs per 32 K, add.rn.f32.f16 in K order) → bit-identical to
+  f16acc on all shapes/M/output dtypes; `correctness --strict` PASS; greedy outputs identical. Routed from
+  `hgemm_recon` (rows ≥ 256, ≥ 128 CTAs); `EXL3_HGEMM_TMA=0` disables.
+- Configs in-model (prefill 2k/8k, ABAB): 128×128×64/3st best; 128×128×32/4st −1.5%, /6st −1.5%, 64×64 warp tiles
+  (4 warps) −4%, 128×256 −5%, 256×128 −6%.
+- Full suite vs `EXL3_HGEMM_TMA=0` (same build, back to back): prefill +7.8/+5.1/+4.4/+3.4/+2.1% at 2k/8k/32k/64k/128k
+  (4,239/3,952/3,490/3,034/2,394 tok/s); decode/verify/MTP ±0.1%. nsys 8k: GEMM 1,784 → 1,633 ms (244 TFLOPS),
+  total 2,215 → 2,082 ms.

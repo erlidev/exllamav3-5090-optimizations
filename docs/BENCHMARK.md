@@ -136,3 +136,13 @@ reference together with that file if the cache is ever reset.
   its noise band is ~±2%. Decode-side metrics are an order of magnitude tighter.
 - Changes to anything in the decode path should keep `mtp_acceptance[*]` and the output hashes identical when
   meant to be numerically neutral; `correctness --strict` is the hard gate for that.
+
+## Prefill GEMM tools (04-prefill-gemm)
+- `python -m bench.prefill_ab [--lengths 2048,8192,32768] [--reps 3]`: prefill-only measurement, one JSON line. Env
+  toggles are read per process, so alternate A/B processes (ABAB) to cancel thermal drift.
+- `python -m bench.hgemm_bench [--m ...] [--cfgs 4,5,6] [--fp32-out]`: `hgemm_f16acc` vs `hgemm_tma` configs at the
+  model's projection shapes, with a bit-exactness check. Back-to-back numbers understate in-model differences
+  because sustained GEMMs are power-capped.
+- `python -m bench.prefill_numerics`: exact PyTorch emulation of 8-bit prefill GEMM formats (FP8/INT8, original vs
+  rotated basis). Per-layer SQNR + end-to-end KL/top-1/PPL vs the FP16 path (~10 min).
+- `bench/mma_rate.cu`: register-only MMA issue-rate microbenchmark (`nvcc -arch=sm_120a`).
