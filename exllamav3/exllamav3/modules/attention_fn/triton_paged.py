@@ -2331,6 +2331,13 @@ def fn_triton_paged_attn_decode_qc(args: AttnArgs) -> torch.Tensor | None:
     ):
         return None
     qk, sk, qv, sv, k_bits, v_bits = args.q_cache
+    from . import qattn
+    if qattn.decode_eligible(
+        args.q.device, args.dim, args.dim, args.num_q_heads, args.num_kv_heads, args.q_len, k_bits, v_bits,
+        args.is_swa(), args.softcap, args.sinks
+    ):
+        return qattn.qattn_decode(args.q, qk, sk, qv, sv, args.block_table, args.cache_seqlens,
+                                  args.sm_scale, args.causal)
     return paged_attn_triton_decode(
         q=args.q, k=None, v=None,
         k_cache=qk, v_cache=qv,

@@ -1,0 +1,52 @@
+#pragma once
+
+#include <ATen/Tensor.h>
+#include <vector>
+
+class Graph;
+
+// Attention straight from the 8-bit quantized paged KV cache (qattn_decode.cu, qattn_prefill.cu)
+
+namespace qattn {
+
+bool qattn_decode_supported(int head_dim, int n_q, int n_kv, int q_len);
+std::vector<int64_t> qattn_decode_geometry(int bsz, int q_len, int n_q, int n_kv, int head_dim, int device);
+void qattn_decode_gr
+(
+    const at::Tensor& q,
+    const at::Tensor& cache_k,
+    const at::Tensor& cache_v,
+    const at::Tensor& k_scales,
+    const at::Tensor& v_scales,
+    const at::Tensor& block_table,
+    const at::Tensor& cache_seqlens,
+    const at::Tensor& part_o,
+    const at::Tensor& part_ml,
+    const at::Tensor& out,
+    float sm_scale,
+    bool causal,
+    int cap,
+    Graph* graph
+);
+
+}  // namespace qattn
+
+bool qattn_decode_supported(int head_dim, int n_q, int n_kv, int q_len);
+std::vector<int64_t> qattn_decode_geometry(int bsz, int q_len, int n_q, int n_kv, int head_dim, int device);
+void qattn_decode
+(
+    const at::Tensor& q,
+    const at::Tensor& cache_k,
+    const at::Tensor& cache_v,
+    const at::Tensor& k_scales,
+    const at::Tensor& v_scales,
+    const at::Tensor& block_table,
+    const at::Tensor& cache_seqlens,
+    const at::Tensor& part_o,
+    const at::Tensor& part_ml,
+    const at::Tensor& out,
+    float sm_scale,
+    bool causal,
+    int cap
+);
+
