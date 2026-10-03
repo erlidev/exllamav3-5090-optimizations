@@ -52,3 +52,15 @@ void reconstruct_batch
     bool mcg,
     bool mul1
 );
+
+void reconstruct_int8h
+(
+    at::Tensor wq,
+    at::Tensor sw,
+    at::Tensor packed,
+    at::Tensor svh,
+    float K,
+    bool mcg,
+    bool mul1,
+    int64_t n_offset
+);

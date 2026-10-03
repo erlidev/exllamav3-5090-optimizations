@@ -207,31 +207,25 @@ void reconstruct_slice
 // column-then-row order is H W H).
 #define RH_THREADS 256
 
-template <int K, int cb, bool HALF = false>
+// Load one packed 128x128 tile (k block kb, n block nb) and dequantize it into the swizzled shared tile
+// (stile[R * 64 + (q ^ ((R >> 2) & 31)) * 2 + p] = half pair q, element p of row R; R = k, q * 2 + p = n)
+template <int K, int cb, bool HALF>
 __device__ __forceinline__
-void reconstruct_had_tile
+void rh_load_dequant
 (
-    half* __restrict__ g_unpacked,
     const uint16_t* __restrict__ g_packed,
-    const half* __restrict__ suh,
-    const half* __restrict__ svh,
     int packed_blocks_n,
-    int packed_n_offset
+    int packed_n_offset,
+    uint32_t (*s_packed)[8][(16 * K + (HALF ? 8 : 0)) / 2],
+    half2* stile
 )
 {
     constexpr int packed_size = 16 * K + (HALF ? 8 : 0);
-    constexpr float r_scale = 0.08838834764831845f;
-
     int t = threadIdx.x;
     int lane_id = t % 32;
     int warp_id = t / 32;
     int kb = blockIdx.y;
-    int nb = blockIdx.x;
-    int n = nb * 8;
-    int row_len = gridDim.x * 128;
-
-    __shared__ uint32_t s_packed[8][8][packed_size / 2];
-    __shared__ half2 stile[128 * 64];
+    int n = blockIdx.x * 8;
 
     auto tix = [&] (int R, int q, int p)
     {
@@ -289,6 +283,34 @@ void reconstruct_had_tile
         }
     }
     __syncthreads();
+}
+
+template <int K, int cb, bool HALF = false>
+__device__ __forceinline__
+void reconstruct_had_tile
+(
+    half* __restrict__ g_unpacked,
+    const uint16_t* __restrict__ g_packed,
+    const half* __restrict__ suh,
+    const half* __restrict__ svh,
+    int packed_blocks_n,
+    int packed_n_offset
+)
+{
+    constexpr int packed_size = 16 * K + (HALF ? 8 : 0);
+    constexpr float r_scale = 0.08838834764831845f;
+
+    int t = threadIdx.x;
+    int lane_id = t % 32;
+    int warp_id = t / 32;
+    int kb = blockIdx.y;
+    int nb = blockIdx.x;
+    int n = nb * 8;
+    int row_len = gridDim.x * 128;
+
+    __shared__ uint32_t s_packed[8][8][packed_size / 2];
+    __shared__ half2 stile[128 * 64];
+    rh_load_dequant<K, cb, HALF>(g_packed, packed_blocks_n, packed_n_offset, s_packed, stile);
 
     const half2 rs2 = __float2half2_rn(r_scale);
     constexpr int CHUNKS_PW = 32 / (RH_THREADS / 32);
@@ -375,6 +397,144 @@ void reconstruct_had_kernel
 {
     reconstruct_had_tile<K, cb, HALF>(g_unpacked, g_packed, suh, svh, packed_blocks_n, packed_n_offset);
 }
+
+// INT8 reconstruct for the sm_120 INT8 prefill GEMM, "half-rotated" basis: W_h = W_hat . H128 . diag(svh) (the
+// N-side Hadamard and svh applied, the K side left in EXL3's rotated basis, where the activations are quantized).
+// Each column n of a 128x128 tile (one 128-K block) is quantized symmetrically to INT8 with its own fp32 scale:
+//   wq[n, k] = round(W_h[k, n] / sw[kb, n]),  sw[kb, n] = max_k |W_h[k, n]| / 127   (k in block kb)
+// Output wq is [N, K] (K contiguous, the col-major B operand of mma.m16n8k32.s8), sw is [K / 128, N] fp32.
+// The N-side transform is the fp16 row phase of reconstruct_had_tile (W_h rounded to fp16 before INT8 quantization,
+// ~40x below the INT8 error). Pass 1 transforms the rows in place and takes the column absmax, pass 2 quantizes;
+// the INT8 rows are written back into the shared tile and stored transposed as 128-byte columns.
+template <int K, int cb, bool HALF = false>
+__global__ __launch_bounds__(RH_THREADS)
+void reconstruct_int8h_kernel
+(
+    int8_t* __restrict__ g_wq,
+    float* __restrict__ g_sw,
+    const uint16_t* __restrict__ g_packed,
+    const half* __restrict__ svh,
+    int packed_blocks_n,
+    int packed_n_offset,
+    int size_k,
+    int size_n
+)
+{
+    constexpr int packed_size = 16 * K + (HALF ? 8 : 0);
+    constexpr float r_scale = 0.08838834764831845f;
+    int t = threadIdx.x;
+    int lane_id = t % 32;
+    int warp_id = t / 32;
+    int kb = blockIdx.y;
+    int nb = blockIdx.x;
+
+    __shared__ uint32_t s_packed[8][8][packed_size / 2];
+    __shared__ half2 stile[128 * 64];
+    rh_load_dequant<K, cb, HALF>(g_packed, packed_blocks_n, packed_n_offset, s_packed, stile);
+
+    // s_packed is dead now: reuse it for the column absmax (fp32 bits; non-negative floats order as uints)
+    uint32_t* colmax = &s_packed[0][0][0];
+    static_assert(8 * 8 * (packed_size / 2) >= 256, "colmax");
+    if (t < 128) colmax[t] = 0;
+    __syncthreads();
+
+    // Pass 1: N-side transform of each row with exactly the arithmetic of reconstruct_had_tile's row phase (first
+    // butterfly stage in fp32, then half2 shuffles, 1/sqrt(128) and svh in half2), written back in place; column absmax
+    const half2 rs2 = __float2half2_rn(r_scale);
+    const half4 sv4 = ((const half4*) svh)[nb * 32 + lane_id];
+    constexpr int ROWS_PW = 128 / (RH_THREADS / 32);
+    float amax[4] = {};
+    for (int rr = 0; rr < ROWS_PW; ++rr)
+    {
+        int R = warp_id * ROWS_PW + rr;
+        int base = R * 64 + (lane_id ^ ((R >> 2) & 31)) * 2;
+        half2 v01 = stile[base];
+        half2 v23 = stile[base + 1];
+        float v0 = __low2float(v01), v1 = __high2float(v01);
+        float v2 = __low2float(v23), v3 = __high2float(v23);
+        float s0 = v0 + v1, d0 = v0 - v1;
+        float s1 = v2 + v3, d1 = v2 - v3;
+        half2 h01 = __hmul2(__floats2half2_rn(s0 + s1, d0 + d1), rs2);
+        half2 h23 = __hmul2(__floats2half2_rn(s0 - s1, d0 - d1), rs2);
+        h01 = __hmul2(shuffle_had_h2x32(h01, lane_id), sv4.x);
+        h23 = __hmul2(shuffle_had_h2x32(h23, lane_id), sv4.y);
+        stile[base] = h01;
+        stile[base + 1] = h23;
+        amax[0] = fmaxf(amax[0], fabsf(__low2float(h01)));
+        amax[1] = fmaxf(amax[1], fabsf(__high2float(h01)));
+        amax[2] = fmaxf(amax[2], fabsf(__low2float(h23)));
+        amax[3] = fmaxf(amax[3], fabsf(__high2float(h23)));
+    }
+    #pragma unroll
+    for (int e = 0; e < 4; ++e) atomicMax(&colmax[lane_id * 4 + e], __float_as_uint(amax[e]));
+    __syncthreads();
+
+    float inv[4];
+    #pragma unroll
+    for (int e = 0; e < 4; ++e)
+    {
+        float m = __uint_as_float(colmax[lane_id * 4 + e]);
+        inv[e] = m > 0.0f ? 127.0f / m : 0.0f;
+    }
+    if (warp_id == 0)
+    {
+        float4 sc = make_float4(__uint_as_float(colmax[lane_id * 4 + 0]) / 127.0f,
+                                __uint_as_float(colmax[lane_id * 4 + 1]) / 127.0f,
+                                __uint_as_float(colmax[lane_id * 4 + 2]) / 127.0f,
+                                __uint_as_float(colmax[lane_id * 4 + 3]) / 127.0f);
+        *((float4*) (g_sw + (size_t) kb * size_n + nb * 128 + lane_id * 4)) = sc;
+    }
+
+    // Pass 2: quantize; row R's 128 INT8 values go to bytes [R * 256, R * 256 + 128) of the shared tile, word index
+    // (column / 4) ^ ((R >> 2) & 31) (conflict-free for both this store and the transposed reads below)
+    uint32_t* sw32 = reinterpret_cast<uint32_t*>(stile);
+    for (int rr = 0; rr < ROWS_PW; ++rr)
+    {
+        int R = warp_id * ROWS_PW + rr;
+        int base = R * 64 + (lane_id ^ ((R >> 2) & 31)) * 2;
+        half2 h01 = stile[base];
+        half2 h23 = stile[base + 1];
+        float h[4] = { __low2float(h01), __high2float(h01), __low2float(h23), __high2float(h23) };
+        uint32_t w = 0;
+        #pragma unroll
+        for (int e = 0; e < 4; ++e)
+        {
+            int q = __float2int_rn(h[e] * inv[e]);
+            q = max(-127, min(127, q));
+            w |= ((uint32_t) (q & 0xff)) << (8 * e);
+        }
+        __syncwarp();   // every lane has read row R before it is overwritten
+        sw32[R * 64 + (lane_id ^ ((R >> 2) & 31))] = w;
+    }
+    __syncthreads();
+
+    // Transposed store: warp w writes columns w*16 .. w*16+15; lane l packs k = 4l..4l+3 (rows 4l..4l+3)
+    const uint8_t* sb = reinterpret_cast<const uint8_t*>(stile);
+    #pragma unroll 4
+    for (int cc = 0; cc < 16; ++cc)
+    {
+        int c = warp_id * 16 + cc;
+        uint32_t w = 0;
+        #pragma unroll
+        for (int i = 0; i < 4; ++i)
+        {
+            int R = lane_id * 4 + i;
+            uint8_t b = sb[R * 256 + (((c >> 2) ^ ((R >> 2) & 31)) << 2) + (c & 3)];
+            w |= ((uint32_t) b) << (8 * i);
+        }
+        *((uint32_t*) (g_wq + (size_t) (nb * 128 + c) * size_k + kb * 128 + lane_id * 4)) = w;
+    }
+}
+
+#define __(i, cb) reconstruct_int8h_kernel<i, cb>
+constexpr auto reconstruct_int8h_kernel_instances = std::array
+{
+    __(1, 0), __(2, 0), __(3, 0), __(4, 0), __(5, 0), __(6, 0), __(7, 0), __(8, 0),
+    __(1, 1), __(2, 1), __(3, 1), __(4, 1), __(5, 1), __(6, 1), __(7, 1), __(8, 1),
+    __(1, 2), __(2, 2), __(3, 2), __(4, 2), __(5, 2), __(6, 2), __(7, 2), __(8, 2),
+    reconstruct_int8h_kernel<1, 2, true>, reconstruct_int8h_kernel<2, 2, true>, reconstruct_int8h_kernel<3, 2, true>
+};
+#undef __
 
 // Batched variant: blockIdx.z selects the matrix from per-matrix pointer tables, the outputs
 // are consecutive [k, n] slabs out_stride halfs apart. Whole matrices only (no n slicing).
@@ -621,6 +781,66 @@ void reconstruct_batch
         (const uint16_t* const*) packed_ptrs.data_ptr(),
         n / 16,
         (size_t) k * n
+    );
+    cuda_check(cudaPeekAtLastError());
+}
+
+
+/*
+INT8 reconstruct (half-rotated basis, see reconstruct_int8h_kernel): wq [N, K] int8, sw [K / 128, N] fp32 from the
+trellis of a [K, N] EXL3 tensor; both dims multiples of 128. n_offset slices along n (svh pre-offset by the caller,
+wq / sw hold only the slice).
+*/
+void reconstruct_int8h
+(
+    at::Tensor wq,
+    at::Tensor sw,
+    at::Tensor packed,
+    at::Tensor svh,
+    float K_,
+    bool mcg,
+    bool mul1,
+    int64_t n_offset
+)
+{
+    const at::cuda::OptionalCUDAGuard device_guard(wq.device());
+    cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
+
+    const BitsK bk = bits_from_K(K_);
+    const int K = bk.bits;
+    TORCH_CHECK(!bk.half || mul1, "reconstruct: half-integer bitrates require the mul1 codebook");
+    TORCH_CHECK(wq.dtype() == at::kChar, "reconstruct_int8h: wq must be int8");
+    TORCH_CHECK_DTYPE(sw, kFloat);
+    TORCH_CHECK_DTYPE(svh, kHalf);
+    TORCH_CHECK(wq.dim() == 2 && sw.dim() == 2 && wq.is_contiguous() && sw.is_contiguous(), "reconstruct_int8h: layout");
+    int size_n = wq.size(0);
+    int size_k = wq.size(1);
+    TORCH_CHECK(size_k == packed.size(0) * 16, "reconstruct_int8h: K mismatch");
+    TORCH_CHECK_SIZE(packed, 2, 16 * K + (bk.half ? 8 : 0));
+    TORCH_CHECK(size_k % 128 == 0 && size_n % 128 == 0, "reconstruct_int8h: dims must be divisible by 128");
+    TORCH_CHECK(sw.size(0) == size_k / 128 && sw.size(1) == size_n, "reconstruct_int8h: sw shape");
+    TORCH_CHECK(n_offset % 128 == 0 && n_offset >= 0, "n_offset must be a non-negative multiple of 128");
+    TORCH_CHECK(n_offset + size_n <= packed.size(1) * 16, "reconstruct slice exceeds packed tensor bounds");
+    TORCH_CHECK(svh.numel() >= size_n, "reconstruct_int8h: svh size");
+    if (!wq.numel()) return;
+
+    dim3 gridDim(size_n / 128, size_k / 128);
+    int cbi = K - 1;
+    if (bk.half) cbi += 24;
+    else if (mcg) cbi += 8;
+    else if (mul1) cbi += 16;
+    TORCH_CHECK(cbi >= 0 && cbi < (int) reconstruct_int8h_kernel_instances.size(), "kernel index out of range: ", cbi);
+
+    reconstruct_int8h_kernel_instances[cbi]<<<gridDim, RH_THREADS, 0, stream>>>
+    (
+        (int8_t*) wq.data_ptr(),
+        (float*) sw.data_ptr(),
+        (const uint16_t*) packed.data_ptr(),
+        (const half*) svh.data_ptr(),
+        packed.size(1),
+        (int) (n_offset / 16),
+        size_k,
+        size_n
     );
     cuda_check(cudaPeekAtLastError());
 }
