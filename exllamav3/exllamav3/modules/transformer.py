@@ -156,12 +156,26 @@ class TransformerBlock(Module):
                 y = self.attn_norm.forward(x, params, out_dtype = torch.half)
             else:
                 y = x.half()
+            # Prefill: offer the residual to the output projection's GEMM epilogue (bit-identical; the projection
+            # returns x itself after adding into it)
+            offer = (
+                not self.attn_hc and self.attn_resid_scalar is None and not self.attn_post_norm and
+                not params.get("prefill") and not export_state and
+                x.dtype == torch.float and x.is_contiguous() and x.shape[-2] * x.shape[0] >= 1024
+            )
+            if offer:
+                params["resid_epi"] = x
             y = self.attn.forward(y, params)
+            resid_done = params.pop("resid_epi_done", False)
+            if offer:
+                params.pop("resid_epi", None)
             if params.get("prefill") and not export_state:
                 return x
             if self.attn_resid_scalar is not None:
                 y *= self.attn_resid_scalar
-            if self.attn_hc:
+            if resid_done:
+                assert y is x
+            elif self.attn_hc:
                 x = self.attn_hc.apply_(x, y, hc_post, hc_comb, params)
             elif self.attn_post_norm:
                 self.attn_post_norm.forward(y, params, residual = x)
@@ -184,15 +198,22 @@ class TransformerBlock(Module):
                     y = self.mlp_norm.forward(x, params, out_dtype = torch.half)
                 else:
                     y = x.half()
-            y = self.mlp.forward(y, params)
-            if self.mlp_resid_scalar is not None:
-                y *= self.mlp_resid_scalar
-            if self.mlp_hc:
-                x = self.mlp_hc.apply_(x, y, hc_post, hc_comb, params)
-            elif self.mlp_post_norm:
-                self.mlp_post_norm.forward(y, params, residual = x)
+            # Prefill: the residual add can run in the down projection's GEMM epilogue (bit-identical)
+            if (
+                self.mlp_resid_scalar is None and not self.mlp_hc and not self.mlp_post_norm and
+                hasattr(self.mlp, "forward_residual") and self.mlp.forward_residual(y, params, x)
+            ):
+                pass
             else:
-                x += y
+                y = self.mlp.forward(y, params)
+                if self.mlp_resid_scalar is not None:
+                    y *= self.mlp_resid_scalar
+                if self.mlp_hc:
+                    x = self.mlp_hc.apply_(x, y, hc_post, hc_comb, params)
+                elif self.mlp_post_norm:
+                    self.mlp_post_norm.forward(y, params, residual = x)
+                else:
+                    x += y
 
         if export_state:
             s = params.get("export_states")

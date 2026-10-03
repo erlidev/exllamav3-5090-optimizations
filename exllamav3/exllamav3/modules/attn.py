@@ -799,7 +799,7 @@ class Attention(Module):
             # Drop the zero lanes V was padded into so o_proj sees num_q_heads * v_head_dim
             o = o.view(bsz, seqlen, self.num_q_heads, self.head_dim)[..., : self.v_head_dim]
             o = o.reshape(bsz, seqlen, self.num_q_heads * self.v_head_dim).contiguous()
-        x = self.o_proj.forward(o, params)
+        x = self.o_proj.forward_resid_epi(o, params, self.tp_reduce)
         return x
 
 

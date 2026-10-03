@@ -1200,7 +1200,7 @@ class GatedDeltaNet(Module):
         del z
 
         # Output projection
-        x = self.o_proj.forward(core_attn_out, params)
+        x = self.o_proj.forward_resid_epi(core_attn_out, params, self.tp_reduce)
 
         # TP reduction
         if self.tp_reduce:
