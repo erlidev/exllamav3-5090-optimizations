@@ -171,12 +171,6 @@ struct BC_Attention
         std::shared_ptr<TritonKernel> k_combine;   // null when num_splits == 1
         std::shared_ptr<TritonKernel> k_update;    // null when quant_cache
 
-        // 8-bit quantized cache: CUDA flash-decoding kernels (qattn/qattn_decode.cu) replace
-        // k_split/k_combine when qdec_cap > 0 (set_slot_qdec); partial_o/partial_ml are sized for them
-        int qdec_cap = 0;
-        float qdec_scale = 0.0f;
-        bool qdec_causal = true;
-
         // QSA statics/kernels (qsa == true). The projection/stage/append/pool pieces exist in
         // both regimes; scoring, selection and the gathered attention only in regime-1 slots
         at::Tensor qsa_qk;       // (R, (H_i + 1) * D_i) fused projection output
@@ -296,9 +290,6 @@ struct BC_Attention
         c10::optional<at::Tensor> xp,
         c10::optional<at::Tensor> yp
     );
-
-    // Route a configured regime-0 slot's attention through the qattn decode kernels
-    void set_slot_qdec(int bsz, int q_len, int cap, float sm_scale, bool causal);
 
     // Attaches the QSA statics/kernels to an already-configured slot. Selection pieces are
     // nullopt/null for regime-0 slots

@@ -71,7 +71,6 @@
 #include "ngram.cuh"
 
 #include "attention.cuh"
-#include "qattn/qattn.cuh"
 
 #include "sam.h"
 
@@ -84,6 +83,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
         .def(py::init<std::vector<uintptr_t>, size_t, size_t, uintptr_t, size_t, bool, bool, bool, int>());
     m.def("stloader_deferred_cpu", &stloader_deferred_cpu, py::arg("jobs"));
     m.def("stloader_deferred_cuda", &stloader_deferred_cuda, py::arg("jobs"), py::arg("max_chunk_size"));
+    m.def("stloader_deferred_batch", &stloader_deferred_batch, py::arg("file_handles"), py::arg("loads"), py::arg("max_chunk_size"));
 
     m.def("cuda_host_register", &cuda_host_register, py::arg("ptr"), py::arg("nbytes"), py::arg("flags"));
     m.def("cuda_host_unregister", &cuda_host_unregister, py::arg("ptr"));
@@ -155,7 +155,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("pack_signs", &pack_signs, "pack_signs");
     m.def("reconstruct", &reconstruct, "reconstruct");
     m.def("reconstruct_had_slice", &reconstruct_had_slice, "reconstruct_had_slice");
-    m.def("reconstruct_int8h", &reconstruct_int8h, "reconstruct_int8h");
     m.def("reconstruct_had_batch", &reconstruct_had_batch, "reconstruct_had_batch");
     m.def("reconstruct_batch", &reconstruct_batch, "reconstruct_batch");
     m.def("reconstruct_slice", &reconstruct_slice, "reconstruct_slice");
@@ -197,10 +196,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("hgemm_recon", &hgemm_recon, "hgemm_recon");
     m.def("hgemm_f16acc", &hgemm_f16acc, "hgemm_f16acc");
     m.def("hgemm_f16acc_status", &hgemm_f16acc_status, "hgemm_f16acc_status");
-    m.def("hgemm_tma", &hgemm_tma, "hgemm_tma");
-    m.def("hgemm_tma_epi", &hgemm_tma_epi, "hgemm_tma_epi");
-    m.def("int8_quant_act", &int8_quant_act, "int8_quant_act");
-    m.def("igemm_tma", &igemm_tma, "igemm_tma");
     m.def("rope", &rope, "rope");
     m.def("gen_mrope_pos_ids", &gen_mrope_pos_ids, "gen_mrope_pos_ids");
     m.def("silu_mul", &silu_mul, "silu_mul");
@@ -281,12 +276,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 
     m.def("bighead_attn", &bighead_attn, "bighead_attn");
     m.def("bighead_attn_paged", &bighead_attn_paged, "bighead_attn_paged");
-    m.def("qattn_decode", &qattn_decode, "qattn_decode");
-    m.def("qattn_decode_geometry", &qattn_decode_geometry, "qattn_decode_geometry");
-    m.def("qattn_decode_supported", &qattn_decode_supported, "qattn_decode_supported");
-    m.def("qattn_prefill", &qattn_prefill, "qattn_prefill");
-    m.def("qattn_prefill_splits", &qattn_prefill_splits, "qattn_prefill_splits");
-    m.def("qattn_prefill_supported", &qattn_prefill_supported, "qattn_prefill_supported");
     m.def("bighead_attn_workspace_size", &bighead_attn_workspace_size, "bighead_attn_workspace_size");
 
     #include "libtorch/linear_bc.h"

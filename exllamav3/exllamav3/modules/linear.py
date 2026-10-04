@@ -7,6 +7,7 @@ from ..model.config import Config
 from . import Module
 from .quant import LinearFP16, LinearEXL3
 from .quant.exl3_lib import quantize_exl3, quantize_exl3_batch
+from .quant.exl3_lib.quantize import codebook_mcg_mult, codebook_mul1_mult
 from ..ext import exllamav3_ext as ext
 from ..model.model_tp_alloc import TPAllocation
 
@@ -431,8 +432,8 @@ class Linear(Module):
         sv = opt(".sv", self.device, no_defer = True)
         svh = opt(".svh", self.device)
         trellis = stc.get_tensor(key + ".trellis", self.device)
-        mcg = opt(".mcg", "cpu")
-        mul1 = opt(".mul1", "cpu")
+        mcg = stc.get_codebook_marker(key + ".mcg", codebook_mcg_mult)
+        mul1 = stc.get_codebook_marker(key + ".mul1", codebook_mul1_mult)
         bias = opt(".bias", self.device)
         self.inner = LinearEXL3(
             self.config,
@@ -662,20 +663,6 @@ class Linear(Module):
         if self.post_scale != 1.0:
             x *= self.post_scale
         return x
-
-
-    def epi_inner(self, x: torch.Tensor, params: dict):
-        """The LinearEXL3 inner if forward(x) is exactly inner.reconstruct_hgemm(x) on the fused-epilogue path
-        (no LoRA/scales/softcap/padding/capture/override), else None"""
-        if (
-            self.quant_type != "exl3" or self.inner is None or self.lora_a_tensors or
-            self.pre_scale != 1.0 or self.post_scale != 1.0 or self.softcap != 0.0 or
-            self.out_features != self.out_features_unpadded or x.shape[-1] != self.in_features or
-            "capture" in params or "ovr" in params or not x.is_contiguous()
-        ):
-            return None
-        rows = x.numel() // x.shape[-1]
-        return self.inner if self.inner.epi_eligible(rows) else None
 
 
     def apply_lora(self, lora_input: torch.Tensor, x: torch.Tensor):

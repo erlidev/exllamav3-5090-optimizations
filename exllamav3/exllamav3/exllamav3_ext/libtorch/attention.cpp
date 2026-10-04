@@ -3,7 +3,6 @@
 #include <c10/cuda/CUDAGuard.h>
 #include <ATen/cuda/CUDAContext.h>
 #include "attention.h"
-#include "../qattn/qattn.cuh"
 #include "../util.h"
 #include "../util.cuh"
 #include "../quant/exl3_gemm.cuh"
@@ -389,17 +388,6 @@ void BC_Attention::configure_slot_qsa
     }
 }
 
-void BC_Attention::set_slot_qdec(int bsz, int q_len, int cap, float sm_scale, bool causal)
-{
-    Slot& s = slot(bsz, q_len, 0);
-    TORCH_CHECK(s.configured, "BC_Attention: set_slot_qdec on an unconfigured slot");
-    TORCH_CHECK(quant_cache && cache_k_scales && cache_v_scales, "BC_Attention: qdec needs a quantized cache");
-    TORCH_CHECK(v_head_dim == head_dim, "BC_Attention: qdec needs v_head_dim == head_dim");
-    s.qdec_cap = cap;
-    s.qdec_scale = sm_scale;
-    s.qdec_causal = causal;
-}
-
 // Live split configuration from the current block-table bound (same formula as the python
 // dispatch path, so the two produce identical numerics)
 #define SPLIT_MIN_BLOCKS 1   // key blocks per split (was 4): short contexts get more CTAs
@@ -770,16 +758,6 @@ void BC_Attention::run_gr
     else
     {
 
-    if (s.qdec_cap > 0)
-    {
-        // Direct 8-bit cache kernels; the split ranges come from the device-side seqlens
-        qattn::qattn_decode_gr(s.q4, cache_k, cache_v, cache_k_scales.value(), cache_v_scales.value(),
-                               block_table, cache_seqlens, s.partial_o, s.partial_ml, s.o4,
-                               s.qdec_scale, s.qdec_causal, s.qdec_cap, graph);
-    }
-    else
-    {
-
     // Flash-decoding split kernel + combine, with the split configuration derived from the
     // current block-table bound per call
     void* scales_k = quant_cache ? cache_k_scales.value().data_ptr() : s.q.data_ptr();
@@ -838,7 +816,6 @@ void BC_Attention::run_gr
         }
     }
 
-    }   // !qdec
     }   // regime == 0
 
     // Output gate
@@ -1021,13 +998,6 @@ void BC_Attention::run
         params.emplace_back(GP_dsa_T, (void*) (uintptr_t) (uint32_t) t_scan);   // top-k
         params.emplace_back(GP_dsa_qpos, (void*) (uintptr_t) (uint32_t) position);   // expand
         params.emplace_back(GP_attn_block_table, (void*) block_table.data_ptr());    // gather
-    }
-    else if (s.qdec_cap > 0)
-    {
-        params.emplace_back(GP_attn_block_table, (void*) block_table.data_ptr());
-        params.emplace_back(GP_attn_seqlens, (void*) cache_seqlens.data_ptr());
-        params.emplace_back(GP_attn_num_pages, (void*) (uintptr_t) bt_width);
-        params.emplace_back(GP_attn_seqlens, (void*) cache_seqlens.data_ptr());   // combine kernel
     }
     else
     {

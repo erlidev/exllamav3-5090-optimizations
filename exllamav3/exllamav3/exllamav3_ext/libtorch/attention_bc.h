@@ -160,13 +160,6 @@ py::class_<BC_Attention, std::shared_ptr<BC_Attention>>(m, "BC_Attention").def
     py::arg("xp"),
     py::arg("yp")
 )
-.def("set_slot_qdec", &BC_Attention::set_slot_qdec,
-    py::arg("bsz"),
-    py::arg("q_len"),
-    py::arg("cap"),
-    py::arg("sm_scale"),
-    py::arg("causal")
-)
 .def("configure_slot_qsa", &BC_Attention::configure_slot_qsa,
     py::arg("bsz"),
     py::arg("q_len"),
