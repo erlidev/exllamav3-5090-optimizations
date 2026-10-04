@@ -347,7 +347,8 @@ __device__ __forceinline__ void gemv_int8_row_sums
 #define SQ_ROWS_MAX 512     // shared memory cap
 #define SQ_PDL_PREFETCH_ROWS 16  // block rows prefetched to L2 before the programmatic-launch wait (sm_120)
 #define SQ_COUNTERS_CAP 4096                                    // fixed counter region: size_n up to 1M
-#define SQ_WS_RESERVED (SQ_COUNTERS_CAP + 4 * SQ_KSPLIT_CAP * 4)    // sq-private region at workspace start (counters + per-slice-per-row scales, m <= 4)
+#define SQ_MAX_M 8          // rows per launch (m = 3..8: small-M path, e.g. speculative-decoding verify)
+#define SQ_WS_RESERVED (SQ_COUNTERS_CAP + 4 * SQ_KSPLIT_CAP * SQ_MAX_M)    // sq-private region at workspace start (counters + per-slice-per-row scales, m <= SQ_MAX_M)
 
 // Wide unit (4 bpw): one (256-column x k-slice) unit, warp per adjacent block pair, uint2 loads.
 // M activation rows share the decoded weights: extraction and the B stream are amortized, each row
@@ -640,6 +641,86 @@ __device__ __forceinline__ void gemv_int8_pair_tail
     }
 }
 
+// Small-M (M > 2) inner product on the tensor cores. The mul1 codebook word x * 0x83DCD12D holds four
+// unsigned bytes whose sum is the codebook value, and a dp4a against an activation byte-splat is that
+// sum times the activation. mma.m16n8k32 (u8 x s8 -> s32) computes the same products for 16 columns x
+// 8 activation rows x 8 weights per instruction: A = the decoded words (one weight = 4 k-bytes), B =
+// the splats (4 identical k-bytes per weight). The trellis tile is stored in m16n8k16 fragment order
+// (lane l: n = l/4 and l/4 + 8, k = 2(l%4) + {0, 1, 8, 9}), so weight slot j of the k32 MMA maps to
+// k = 2j (j < 4) or 2(j - 4) + 1 (j >= 4) for the first MMA and to k + 8 for the second - a fixed
+// permutation for all lanes. The int32 sums are exact, so the partials are identical to the dp4a
+// chains of the M <= 2 instances; it replaces 16 x M dp4a per lane and tile row with two MMAs.
+// Activations are staged as plain int8 bytes (rows padded by 16 bytes: the 8 rows' fragment loads
+// hit distinct banks) and splatted with one multiply when the B fragment is built.
+__host__ __device__ constexpr bool gemv_int8_sq_mma(int M) { return M > 2; }
+
+__device__ __forceinline__ void mma_u8s8_k32(int (&d)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t b0, uint32_t b1)
+{
+    asm volatile
+    (
+        "mma.sync.aligned.m16n8k32.row.col.s32.u8.s8.s32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+        : "+r"(d[0]), "+r"(d[1]), "+r"(d[2]), "+r"(d[3])
+        : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(b0), "r"(b1)
+    );
+}
+
+// One k-row of an adjacent block pair for up to 8 activation rows (row = lane / 4 in the B fragment)
+template <int bits, int M, bool HALF>
+__device__ __forceinline__ void gemv_int8_pair_row_mma
+(
+    const uint32_t* blockA, const uint32_t* blockB,
+    const uint8_t* as_kb,              // int8 activations of k-row kb, row 0 (sh_as bytes + 16 * kb)
+    int as_stride_b, int lane,         // bytes per activation row
+    int (&da)[4], int (&db)[4]
+)
+{
+    int g = lane >> 2;
+    int c2 = 2 * (lane & 3);
+    uint2 b01 = make_uint2(0, 0), b89 = make_uint2(0, 0);
+    if (g < M)
+    {
+        const uint8_t* as = as_kb + g * as_stride_b;
+        uint32_t v0 = *(const uint16_t*) (as + c2);
+        uint32_t v8 = *(const uint16_t*) (as + c2 + 8);
+        b01 = make_uint2((v0 & 0xff) * 0x01010101u, (v0 >> 8) * 0x01010101u);
+        b89 = make_uint2((v8 & 0xff) * 0x01010101u, (v8 >> 8) * 0x01010101u);
+    }
+    uint32_t w0, w1, w2, w3, w4, w5, w6, w7;
+    ext8w<bits, HALF>(blockA, lane << 3, w0, w1, w2, w3, w4, w5, w6, w7);
+    w0 *= 0x83DCD12Du; w1 *= 0x83DCD12Du; w2 *= 0x83DCD12Du; w3 *= 0x83DCD12Du;
+    w4 *= 0x83DCD12Du; w5 *= 0x83DCD12Du; w6 *= 0x83DCD12Du; w7 *= 0x83DCD12Du;
+    mma_u8s8_k32(da, w0, w4, w1, w5, b01.x, b01.y);
+    mma_u8s8_k32(da, w2, w6, w3, w7, b89.x, b89.y);
+    ext8w<bits, HALF>(blockB, lane << 3, w0, w1, w2, w3, w4, w5, w6, w7);
+    w0 *= 0x83DCD12Du; w1 *= 0x83DCD12Du; w2 *= 0x83DCD12Du; w3 *= 0x83DCD12Du;
+    w4 *= 0x83DCD12Du; w5 *= 0x83DCD12Du; w6 *= 0x83DCD12Du; w7 *= 0x83DCD12Du;
+    mma_u8s8_k32(db, w0, w4, w1, w5, b01.x, b01.y);
+    mma_u8s8_k32(db, w2, w6, w3, w7, b89.x, b89.y);
+}
+
+// Exclusive per-slice partial stores from the MMA accumulators: d0/d1 = (n, rows 2(l%4) + {0, 1}),
+// d2/d3 = (n + 8, same rows)
+template <int M>
+__device__ __forceinline__ void gemv_int8_pair_tail_mma
+(
+    int* __restrict__ accs, size_t acc_stride, int nbp, int lane, const int (&da)[4], const int (&db)[4]
+)
+{
+    int r0 = 2 * (lane & 3);
+    int nA = (nbp * 2) * 16 + (lane >> 2);
+    int nB = nA + 16;
+    if (r0 < M)
+    {
+        int* acc = accs + r0 * acc_stride;
+        acc[nA] = da[0]; acc[nA + 8] = da[2]; acc[nB] = db[0]; acc[nB + 8] = db[2];
+    }
+    if (r0 + 1 < M)
+    {
+        int* acc = accs + (r0 + 1) * acc_stride;
+        acc[nA] = da[1]; acc[nA + 8] = da[3]; acc[nB] = db[1]; acc[nB + 8] = db[3];
+    }
+}
+
 // Narrow generic unit (any K): one (256-column x k-slice) unit, warp per adjacent block pair
 // processed sequentially with pointer-based extraction straight from global memory
 // Words per 16x16 tile: 8 * bits, or 4 * (2 * bits + 1) at the half-integer rate bits + 0.5
@@ -666,6 +747,18 @@ __device__ __forceinline__ void gemv_int8_unit_narrow
     int nbp = nb256 * 8 + warp;
     const int row_stride = size_n / 16 * TWORDS;
     const uint32_t* bp = ((const uint32_t*) B) + (size_t) kb0 * row_stride + (size_t) nbp * (2 * TWORDS);
+    if constexpr (gemv_int8_sq_mma(M))
+    {
+        static_assert(!residual && !atomic, "small-M MMA unit: plain int8, exclusive partials only");
+        int da[4] = {}, db[4] = {};
+        for (int kb = 0; kb < nrows; ++kb)
+        {
+            const uint32_t* blockA = bp + (size_t) kb * row_stride;
+            gemv_int8_pair_row_mma<bits, M, HALF>(blockA, blockA + TWORDS, ((const uint8_t*) sh_as) + (kb << 4), slice_stride * 4, lane, da, db);
+        }
+        gemv_int8_pair_tail_mma<M>(accs, acc_stride, nbp, lane, da, db);
+        return;
+    }
     int c2 = 2 * (lane & 3);
     int ia0[M] = {}, ia1[M] = {}, ib0[M] = {}, ib1[M] = {};
     int ja0[M] = {}, ja1[M] = {}, jb0[M] = {}, jb1[M] = {};
@@ -719,6 +812,21 @@ __device__ __forceinline__ void gemv_int8_unit_smem
     #pragma unroll
     for (int r = 0; r < D - 1; ++r) stage_row(r);
 
+    if constexpr (gemv_int8_sq_mma(M))
+    {
+        static_assert(!residual && !atomic, "small-M MMA unit: plain int8, exclusive partials only");
+        int da[4] = {}, db[4] = {};
+        for (int kb = 0; kb < nrows; ++kb)
+        {
+            cp_async_wait<D - 2>();
+            __syncwarp();
+            stage_row(kb + D - 1);
+            const uint32_t* blockA = sb + (kb % D) * pairwords;
+            gemv_int8_pair_row_mma<bits, M, HALF>(blockA, blockA + TWORDS, ((const uint8_t*) sh_as) + (kb << 4), slice_stride * 4, lane, da, db);
+        }
+        gemv_int8_pair_tail_mma<M>(accs, acc_stride, nbp, lane, da, db);
+        return;
+    }
     int c2 = 2 * (lane & 3);
     int ia0[M] = {}, ia1[M] = {}, ib0[M] = {}, ib1[M] = {};
     int ja0[M] = {}, ja1[M] = {}, jb0[M] = {}, jb1[M] = {};
@@ -806,7 +914,7 @@ __device__ __forceinline__ void gemv_int8_epilogue
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Per-slice-scale ("sq") kernel for m == 1: kills ALL global pre-GEMV coordination. Each k-slice is
+// Per-slice-scale ("sq") kernel for m == 1 (also m == 2, and m = 3..8 on the small-M path): kills ALL global pre-GEMV coordination. Each k-slice is
 // Hadamard-transformed, maxed and quantized block-locally during staging with its own
 // q_s = slicemax/127 (deterministic, so duplicating blocks agree bit-exactly - and strictly finer
 // quantization than a global q), units write exact per-slice int32 partials with plain stores
@@ -931,6 +1039,146 @@ __device__ __forceinline__ void gemv_int8_stage_slice
     __syncthreads();
 }
 
+// Small-M (M > 2) staging: same per-row arithmetic as gemv_int8_stage_slice, but all rows at once
+// (one Hadamard pass with warps over rows x 128-spans, one max and one quantize pass with per-row
+// register accumulators), so the block-wide barriers do not scale with M. sh_ah holds M row
+// regions of slice_stride halfs. fmax and the int sums are order-independent, so every row gets
+// exactly the scale, splats and sums the per-row version computes for it.
+__host__ __device__ constexpr bool gemv_int8_sq_par_stage(int M) { return M > 2; }
+
+template <int M, bool residual>
+__device__ __forceinline__ void gemv_int8_stage_slice_rows
+(
+    const half* __restrict__ A,
+    int size_m,
+    int size_k,
+    const half* __restrict__ suh,
+    float* __restrict__ qs,            // qsums + 4 * slice * M, rows consecutive, published (idempotent)
+    half* __restrict__ sh_ah,          // M regions of slice_stride halfs
+    uint32_t* __restrict__ sh_as,      // M int8 rows of as_stride words
+    int slice_stride,
+    int as_stride,
+    int kb0,
+    int nrows
+)
+{
+    constexpr int NW = NUM_THREADS / 32;
+    constexpr int JB = 4;              // Hadamard spans per warp with their loads in flight together
+    __shared__ int sh_mxi[M];          // per-row slice max (non-negative float bits: int order = float order)
+    __shared__ int sh_l1[M * NW];
+    __shared__ int sh_l2[M * NW];
+    __shared__ float sh_q[M];
+    int t = threadIdx.x;
+    int warp = t >> 5;
+    int lane = t & 31;
+    int nel = nrows * 16;
+    int spans = nel >> 7;
+    int rows = MIN(size_m, M);
+    int jobs = rows * spans;
+
+    __syncthreads();
+    if (t < M) sh_mxi[t] = 0;
+    __syncthreads();
+
+    // Input Hadamard of all rows (warp per 128-span, JB spans' global loads issued before any is
+    // transformed), arithmetic as had_hf_r_128_inner<true, false>; the slice max of each span's
+    // rounded outputs is folded in
+    for (int j0 = warp; j0 < jobs; j0 += NW * JB)
+    {
+        half4 va[JB], vs[JB];
+        #pragma unroll
+        for (int u = 0; u < JB; ++u)
+        {
+            int j = j0 + u * NW;
+            if (j < jobs)
+            {
+                int r = j / spans;
+                int sp = j - r * spans;
+                va[u] = ((const half4*) (A + (size_t) r * size_k + (kb0 << 4) + (sp << 7)))[lane];
+                vs[u] = ((const half4*) (suh + (kb0 << 4) + (sp << 7)))[lane];
+            }
+        }
+        #pragma unroll
+        for (int u = 0; u < JB; ++u)
+        {
+            int j = j0 + u * NW;
+            if (j < jobs)
+            {
+            int r = j / spans;
+            int sp = j - r * spans;
+            half4 v = va[u];
+            v.x = __hmul2(v.x, vs[u].x);
+            v.y = __hmul2(v.y, vs[u].y);
+            float v0 = __half2float(__low2half(v.x));
+            float v1 = __half2float(__high2half(v.x));
+            float v2 = __half2float(__low2half(v.y));
+            float v3 = __half2float(__high2half(v.y));
+            float s0 = v0 + v1;
+            float d0 = v0 - v1;
+            float s1 = v2 + v3;
+            float d1 = v2 - v3;
+            float h0 = s0 + s1;
+            float h1 = d0 + d1;
+            float h2 = s0 - s1;
+            float h3 = d0 - d1;
+            shuffle_had_f4x32(h0, h1, h2, h3, lane);
+            const float r_scale = 0.088388347648f;
+            v.x = __floats2half2_rn(h0 * r_scale, h1 * r_scale);
+            v.y = __floats2half2_rn(h2 * r_scale, h3 * r_scale);
+            ((half4*) (sh_ah + r * slice_stride + (sp << 7)))[lane] = v;
+            float mx = fmaxf(fmaxf(fabsf(__low2float(v.x)), fabsf(__high2float(v.x))),
+                             fmaxf(fabsf(__low2float(v.y)), fabsf(__high2float(v.y))));
+            #pragma unroll
+            for (int o = 16; o > 0; o >>= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffff, mx, o));
+            if (lane == 0) atomicMax(sh_mxi + r, __float_as_int(mx));
+            }
+        }
+    }
+    __syncthreads();
+    if (t < M) sh_q[t] = t < rows ? fmaxf(__int_as_float(sh_mxi[t]), 1e-8f) / 127.0f : 1.0f;
+    __syncthreads();
+
+    // Quantize into the int8 activation rows (plain bytes; the MMA unit splats them)
+    static_assert(!residual, "small-M staging: plain int8 mode only");
+    #pragma unroll
+    for (int r = 0; r < M; ++r)
+    {
+        int8_t* as = ((int8_t*) sh_as) + r * as_stride * 4;
+        int l1 = 0;
+        if (r < rows)
+        {
+            const half* ah = sh_ah + r * slice_stride;
+            float rq = 1.0f / sh_q[r];
+            for (int i = t; i < nel; i += NUM_THREADS)
+            {
+                int v = __float2int_rn(__half2float(ah[i]) * rq);
+                v = max(-127, min(127, v));
+                as[i] = (int8_t) v;
+                l1 += v;
+            }
+        }
+        else
+        {
+            for (int i = t; i < nel; i += NUM_THREADS) as[i] = 0;
+        }
+        #pragma unroll
+        for (int o = 16; o > 0; o >>= 1) l1 += __shfl_xor_sync(0xffffffff, l1, o);
+        if (lane == 0) { sh_l1[r * NW + warp] = l1; sh_l2[r * NW + warp] = 0; }
+    }
+    __syncthreads();
+    if (t < M)
+    {
+        int v1 = 0, v2 = 0;
+        #pragma unroll
+        for (int w = 0; w < NW; ++w) { v1 += sh_l1[t * NW + w]; v2 += sh_l2[t * NW + w]; }
+        float* qsr = qs + 4 * t;
+        qsr[0] = sh_q[t];
+        ((int*) qsr)[1] = v1;
+        ((int*) qsr)[2] = v2;
+    }
+    __syncthreads();
+}
+
 // Epilogue for one 256-column group: deterministic fixed-order combine over the per-slice partials.
 // Reads bypass L1 (__ldcg): the contributions arrived from other blocks with no grid-wide barrier.
 // The combine is latency-bound (the partials sit in L2 and only one block per column group runs it,
@@ -938,6 +1186,7 @@ __device__ __forceinline__ void gemv_int8_stage_slice
 // with SQ_EPI_BATCH slices' loads in flight per round trip. The per-column arithmetic and its slice
 // order are exactly those of a sequential combine, so the result does not depend on the batching.
 #define SQ_EPI_BATCH 4
+// (small-M instances: out of line, so the cold combine does not add register pressure to the MMA loop)
 template <int M, bool c_fp32, bool residual>
 __device__ __forceinline__ void gemv_int8_epilogue_group_sq
 (
@@ -950,10 +1199,17 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
     const half* __restrict__ svh,
     float* __restrict__ sh_tmp,
     int nb256,
-    int size_n
+    int size_n,
+    int4* __restrict__ sh_qs_dyn       // small-M path: ksplit * M entries in dynamic shared memory
 )
 {
-    __shared__ int4 sh_qs[SQ_KSPLIT_CAP * M];
+    int4* sh_qs;
+    if constexpr (gemv_int8_sq_par_stage(M)) sh_qs = sh_qs_dyn;
+    else
+    {
+        __shared__ int4 sh_qs_st[SQ_KSPLIT_CAP * M];
+        sh_qs = sh_qs_st;
+    }
     int t = threadIdx.x;
     int warp = t >> 5;
     float k_inv  = __half2float(__ushort_as_half(0x1eee));
@@ -965,6 +1221,55 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
         sh_qs[i] = __ldcg(((const int4*) qsums) + i);
     __syncthreads();
 
+    if constexpr (gemv_int8_sq_par_stage(M))
+    {
+        // Small-M: warp w combines row w (w < size_m) for all 256 columns, lane = 8 adjacent
+        // columns (two 16-byte loads per slice, SQ_EPI_BATCH slices in flight). Per element the
+        // same slice-ordered arithmetic as below
+        static_assert(!residual, "small-M epilogue: plain int8 mode only");
+        int lane = t & 31;
+        for (int row = warp; row < MIN(size_m, M); row += NUM_THREADS / 32)
+        {
+            float acc8[8] = {};
+            float corr1 = 0.0f;
+            const int* prow = partials + (size_t) row * pstride + nb256 * 256 + lane * 8;
+            for (int sl0 = 0; sl0 < ksplit; sl0 += SQ_EPI_BATCH)
+            {
+                int4 va[SQ_EPI_BATCH], vb[SQ_EPI_BATCH];
+                #pragma unroll
+                for (int j = 0; j < SQ_EPI_BATCH; ++j)
+                {
+                    if (sl0 + j < ksplit)
+                    {
+                        const int4* p = (const int4*) (prow + (size_t) (sl0 + j) * M * pstride);
+                        va[j] = __ldcg(p);
+                        vb[j] = __ldcg(p + 1);
+                    }
+                }
+                #pragma unroll
+                for (int j = 0; j < SQ_EPI_BATCH; ++j)
+                {
+                    int sl = sl0 + j;
+                    if (sl < ksplit)
+                    {
+                        int4 qv = sh_qs[sl * M + row];
+                        float q_s = __int_as_float(qv.x);
+                        acc8[0] += q_s * (float) va[j].x; acc8[1] += q_s * (float) va[j].y;
+                        acc8[2] += q_s * (float) va[j].z; acc8[3] += q_s * (float) va[j].w;
+                        acc8[4] += q_s * (float) vb[j].x; acc8[5] += q_s * (float) vb[j].y;
+                        acc8[6] += q_s * (float) vb[j].z; acc8[7] += q_s * (float) vb[j].w;
+                        corr1 += aff * (q_s * (float) qv.y);
+                    }
+                }
+            }
+            float* tr = sh_tmp + row * 256 + lane * 8;
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) tr[i] = k_inv * acc8[i] + corr1;
+        }
+        __syncthreads();
+    }
+    else
+    {
     int col = nb256 * 256 + t;
     float acc[M] = {};
     float corr[M] = {};
@@ -1018,33 +1323,69 @@ __device__ __forceinline__ void gemv_int8_epilogue_group_sq
     for (int row = 0; row < M; ++row)
         if (row < size_m) sh_tmp[row * 256 + t] = k_inv * acc[row] + corr[row];
     __syncthreads();
+    }
 
-    int row = warp >> 1;
-    if (warp >= 2 * M || row >= size_m) return;
-    int base = nb256 * 256 + (warp & 1) * 128;
-    float* tmp = sh_tmp + warp * 128;
-    if constexpr (c_fp32)
-        had_ff_r_128_inner<false, true>(tmp, ((float*) C) + (size_t) row * size_n + base, svh + base, 0.088388347648f);
-    else
-        had_fh_r_128_inner<false, true>(tmp, ((half*) C) + (size_t) row * size_n + base, svh + base, 0.088388347648f);
+    // One (row, 128-column half) per warp; more than 4 rows take several rounds
+    for (int job = warp; job < 2 * MIN(size_m, M); job += NUM_THREADS / 32)
+    {
+        int row = job >> 1;
+        int base = nb256 * 256 + (job & 1) * 128;
+        float* tmp = sh_tmp + job * 128;
+        if constexpr (c_fp32)
+            had_ff_r_128_inner<false, true>(tmp, ((float*) C) + (size_t) row * size_n + base, svh + base, 0.088388347648f);
+        else
+            had_fh_r_128_inner<false, true>(tmp, ((half*) C) + (size_t) row * size_n + base, svh + base, 0.088388347648f);
+    }
+}
+
+template <int M, bool c_fp32, bool residual>
+__device__ __forceinline__ void gemv_int8_epilogue_group_sq_ool
+(
+    const int* __restrict__ partials, const float* __restrict__ qsums, int pstride, int ksplit, int size_m,
+    void* __restrict__ C, const half* __restrict__ svh, float* __restrict__ sh_tmp, int nb256, int size_n,
+    int4* __restrict__ sh_qs_dyn
+)
+{
+    gemv_int8_epilogue_group_sq<M, c_fp32, residual>(partials, qsums, pstride, ksplit, size_m, C, svh, sh_tmp, nb256, size_n, sh_qs_dyn);
 }
 
 // Shared-memory cap for the sq decomposition: row halfs (32 B/row) + M splat regions (64 B/row each,
 // x2 residual), within ~80 KB so the stage region and epilogue staging still fit under the opt-in max
+// (small-M path: M row-half regions + M int8 rows, within ~64 KB)
 __host__ __device__ constexpr int gemv_int8_sq_rows_max(int M, bool residual)
 {
-    int cap = (80 * 1024) / (32 + 64 * M * (residual ? 2 : 1));
+    int cap = gemv_int8_sq_par_stage(M)
+            ? (64 * 1024) / ((32 + 16) * M)
+            : (80 * 1024) / (32 + 64 * M * (residual ? 2 : 1));
     cap &= ~7;
     return cap < SQ_ROWS_MAX ? cap : SQ_ROWS_MAX;
+}
+
+// Small-M path: words of the union region (M row-half regions | epilogue tmp + ksplit x M scales)
+__host__ __device__ constexpr int gemv_int8_sq_union_words(int M, int rows_per, int ksplit)
+{
+    return (M * rows_per * 8) > (M * 256 + ksplit * M * 4) ? (M * rows_per * 8) : (M * 256 + ksplit * M * 4);
+}
+
+// Dynamic shared memory of the sq kernel (host mirror of the kernel's layout)
+__host__ __device__ constexpr int gemv_int8_sq_smem_bytes(int bits, bool half, int M, bool residual, int rows_per, int ksplit)
+{
+    return gemv_int8_sq_par_stage(M)
+        ? (gemv_int8_sq_union_words(M, rows_per, ksplit) + (rows_per * 4 + 4) * M) * 4 + gemv_int8_stage_bytes(bits, half)
+        : rows_per * 16 * 2 + rows_per * 16 * 4 * M * (residual ? 2 : 1) + gemv_int8_stage_bytes(bits, half) + 2 * M * 128 * 4;
 }
 
 // Resident blocks per SM the register allocation is pinned to. The launch grid is (occupancy x SMs)
 // and the k-slice decomposition (hence the per-slice activation scales, i.e. the numerics) follows
 // from the grid, so the register count must not drift with unrelated code changes. These are the
-// natural allocations of the original kernel (48 registers at m = 1, K <= 4; 64 otherwise)
+// natural allocations of the original kernel (48 registers at m = 1, K <= 4; 64 otherwise). The
+// small-M instances (M > 2) are new and pinned on their own (per-row accumulators need registers)
+#ifndef SQ_SMALLM_MIN_BLOCKS
+#define SQ_SMALLM_MIN_BLOCKS 2
+#endif
 __host__ __device__ constexpr int gemv_int8_sq_min_blocks(int bits, int M, bool residual)
 {
-    return residual ? 1 : (M == 1 && bits <= 4) ? 5 : 4;
+    return residual ? 1 : (M == 1 && bits <= 4) ? 5 : M <= 2 ? 4 : SQ_SMALLM_MIN_BLOCKS;
 }
 
 template <int bits, int M, bool c_fp32, bool residual, bool HALF = false>
@@ -1080,17 +1421,40 @@ void exl3_gemv_int8_sq_kernel
     int ksplit = CEIL_DIVIDE(rows_total, rows_per);
     int units = nb256_total * ksplit;
     int slice_stride = rows_per * 16;
+    // Splat region stride in words. Small-M MMA path: int8 rows (rows_per * 16 bytes) padded by 16
+    // bytes, so the B-fragment loads of the 8 rows (one row per lane quad) hit distinct banks
+    int as_stride = gemv_int8_sq_mma(M) ? rows_per * 4 + 4 : slice_stride;
     int pstride = size_n * (residual ? 2 : 1);
 
     int* counters = locks;
     float* qsums = (float*) (locks + SQ_COUNTERS_CAP);
     int* partials = locks + SQ_WS_RESERVED;
 
-    // Shared layout: [slice halfs][M x splats (+ M x residual splats)][B stage][epilogue tmp]
-    half* sh_ah = (half*) shmem;
-    uint32_t* sh_as = shmem + rows_per * 8;
-    uint32_t* sh_b = sh_as + slice_stride * M * (residual ? 2 : 1);
-    float* sh_tmp = (float*) (sh_b + gemv_int8_stage_bytes(bits, HALF) / 4);
+    // Shared layout: [slice halfs (x M on the small-M path)][M x splats (+ M x residual splats)][B stage]
+    // [epilogue tmp][small-M path: per-slice scales for the epilogue]
+    half* sh_ah;
+    uint32_t* sh_as;
+    uint32_t* sh_b;
+    float* sh_tmp;
+    int4* sh_qs_dyn = nullptr;
+    if constexpr (gemv_int8_sq_par_stage(M))
+    {
+        // [union: M row-half regions | epilogue tmp + per-slice scales][int8 rows][B stage]. The
+        // union halves are dead once a slice is quantized, and the epilogue finishes before the
+        // next staging (which starts with a barrier)
+        sh_ah = (half*) shmem;
+        sh_tmp = (float*) shmem;
+        sh_qs_dyn = (int4*) (sh_tmp + M * 256);
+        sh_as = shmem + gemv_int8_sq_union_words(M, rows_per, ksplit);
+        sh_b = sh_as + as_stride * M;
+    }
+    else
+    {
+        sh_ah = (half*) shmem;
+        sh_as = shmem + rows_per * 8;
+        sh_b = sh_as + as_stride * M * (residual ? 2 : 1);
+        sh_tmp = (float*) (sh_b + gemv_int8_stage_bytes(bits, HALF) / 4);
+    }
     __shared__ float sh_red[33];
     __shared__ int sh_last;
 
@@ -1126,17 +1490,21 @@ void exl3_gemv_int8_sq_kernel
         int nrows = MIN(rows_per, rows_total - kb0);
         if (slice != prev_slice)
         {
-            gemv_int8_stage_slice<M, residual>(A, size_m, size_k, suh, qsums + 4 * slice * M,
-                                               sh_ah, sh_as, slice_stride, sh_red, kb0, nrows);
+            if constexpr (gemv_int8_sq_par_stage(M))
+                gemv_int8_stage_slice_rows<M, residual>(A, size_m, size_k, suh, qsums + 4 * slice * M,
+                                                        sh_ah, sh_as, slice_stride, as_stride, kb0, nrows);
+            else
+                gemv_int8_stage_slice<M, residual>(A, size_m, size_k, suh, qsums + 4 * slice * M,
+                                                   sh_ah, sh_as, slice_stride, sh_red, kb0, nrows);
             prev_slice = slice;
         }
         int* pacc = partials + (size_t) slice * M * pstride;
-        if constexpr (bits == 4 && !HALF)
-            gemv_int8_unit_wide<M, residual, false>(B, pacc, pstride, sh_as, slice_stride, nb256, kb0, nrows, size_n);
+        if constexpr (bits == 4 && !HALF && !gemv_int8_sq_mma(M))
+            gemv_int8_unit_wide<M, residual, false>(B, pacc, pstride, sh_as, as_stride, nb256, kb0, nrows, size_n);
         else if constexpr (gemv_int8_stage_smem(bits, HALF))
-            gemv_int8_unit_smem<bits, M, residual, false, HALF>(B, pacc, pstride, sh_as, slice_stride, sh_b, nb256, kb0, nrows, size_n);
+            gemv_int8_unit_smem<bits, M, residual, false, HALF>(B, pacc, pstride, sh_as, as_stride, sh_b, nb256, kb0, nrows, size_n);
         else
-            gemv_int8_unit_narrow<bits, M, residual, false, HALF>(B, pacc, pstride, sh_as, slice_stride, nb256, kb0, nrows, size_n);
+            gemv_int8_unit_narrow<bits, M, residual, false, HALF>(B, pacc, pstride, sh_as, as_stride, nb256, kb0, nrows, size_n);
 
         // Completion counter: the ksplit-th contributor runs the epilogue for this 256-column group.
         // (sh_last reuse across iterations is ordered by the next iteration's __syncthreads.)
@@ -1146,8 +1514,12 @@ void exl3_gemv_int8_sq_kernel
         __syncthreads();
         if (sh_last)
         {
-            gemv_int8_epilogue_group_sq<M, c_fp32, residual>(partials, qsums, pstride, ksplit, size_m,
-                                                             C, svh, sh_tmp, nb256, size_n);
+            if constexpr (gemv_int8_sq_par_stage(M))
+                gemv_int8_epilogue_group_sq_ool<M, c_fp32, residual>(partials, qsums, pstride, ksplit, size_m,
+                                                                     C, svh, sh_tmp, nb256, size_n, sh_qs_dyn);
+            else
+                gemv_int8_epilogue_group_sq<M, c_fp32, residual>(partials, qsums, pstride, ksplit, size_m,
+                                                                 C, svh, sh_tmp, nb256, size_n, sh_qs_dyn);
             if (t == 0) counters[nb256] = 0;
         }
     }

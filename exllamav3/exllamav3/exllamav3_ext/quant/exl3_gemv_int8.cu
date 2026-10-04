@@ -63,6 +63,25 @@ static bool exl3_gemv_int8_pdl(int device)
     return major[device] >= 12;
 }
 
+// Small-M path: m = 3..SQ_SMALLM_DEFAULT_M rows (e.g. the speculative-decoding verify) through the
+// sq kernel, which streams the weights once for all rows (int8 activations, per-slice scales, the
+// row products on the tensor cores, PDL + L2 prefetch) instead of the fp16 tensor-core kernel.
+// Compute capability 12.x. Measured on the RTX 5090 over every layer class of a 27B 4-5 bpw model
+// (K3-K6, n = 1024 ... 248320): -2..-20% vs the autotuned fp16 kernel at m = 3..6 on all shapes
+// (K5 gate at m = 6 within +3%), mixed at m = 8 (-7..+9%: per-row staging and split-K combine grow
+// with m while the fp16 kernel is flat), hence the default cap of 6. EXL3_GEMV_SMALLM=0 disables
+// it, =N caps it at m <= N (2..8) on any arch. Returns the largest m the sq kernel takes.
+#define SQ_SMALLM_DEFAULT_M 6
+static int exl3_gemv_int8_sq_max_m(int device)
+{
+    static const int env = [] { const char* e = getenv("EXL3_GEMV_SMALLM"); return e ? atoi(e) : -1; }();
+    static int major[MAX_DEVICES] = {};
+    if (env == 0) return 2;
+    if (env > 0) return MAX(2, MIN(env, SQ_MAX_M));
+    if (!major[device]) cuda_check(cudaDeviceGetAttribute(&major[device], cudaDevAttrComputeCapabilityMajor, device));
+    return major[device] == 12 ? SQ_SMALLM_DEFAULT_M : 2;
+}
+
 struct GemvInt8Workspace
 {
     int* ws = nullptr;
@@ -150,7 +169,7 @@ static bool exl3_gemv_int8_sq
     int device, int num_sms, cudaStream_t stream, Graph* graph
 )
 {
-    if (size_m > 2) return false;
+    if (size_m > SQ_MAX_M) return false;
     int M = size_m;
     void* fn = select_gemv_int8_sq_kernel(K, half_k, M, c_fp32, residual);
     if (!fn) return false;
@@ -169,16 +188,21 @@ static bool exl3_gemv_int8_sq
         rows_per = MIN(rows_per, (rows_total + 7) & ~7);
         ksplit = CEIL_DIVIDE(rows_total, rows_per);
     };
+    // Mirror of the kernel's shared layout (small-M path: union of M row-half regions and the
+    // epilogue's tmp + per-slice scales, plus M padded int8 activation rows; see the kernel)
+    bool smallm = gemv_int8_sq_par_stage(M);
     auto smem_for = [&] (int rows_per) -> size_t
     {
-        size_t stage = (size_t) gemv_int8_stage_bytes(K, half_k);
-        return (size_t) rows_per * 16 * 2 + (size_t) rows_per * 16 * 4 * M * (residual ? 2 : 1)
-               + stage + (size_t) 2 * M * 128 * 4;
+        int ksplit_ = MIN(CEIL_DIVIDE(size_k / 16, rows_per), SQ_KSPLIT_CAP);
+        return (size_t) gemv_int8_sq_smem_bytes(K, half_k, M, residual, rows_per, ksplit_);
     };
 
     if (gemv_attr_set[device].find(fn) == gemv_attr_set[device].end())
     {
-        cudaFuncSetAttribute(fn, cudaFuncAttributeMaxDynamicSharedMemorySize, (int) smem_for(rows_max));
+        // Shape-independent bound (the small-M scale table is at most SQ_KSPLIT_CAP x M)
+        size_t smem_bound = smallm ? (size_t) gemv_int8_sq_smem_bytes(K, half_k, M, residual, rows_max, SQ_KSPLIT_CAP)
+                                   : smem_for(rows_max);
+        cudaFuncSetAttribute(fn, cudaFuncAttributeMaxDynamicSharedMemorySize, (int) smem_bound);
         // Match the tensor-core kernels' shared-memory carveout: these kernels interleave with
         // them (hundreds of launches per decoded token), and a smaller carveout would make the GPU
         // drain and reconfigure the SMs on every transition - measured at ~4 us per launch in
@@ -204,6 +228,27 @@ static bool exl3_gemv_int8_sq
     int grid = MIN(MAX(maxb, 1) * num_sms, 1024);
     decomp(grid, ksplit, rows_per);
     size_t smem = smem_for(rows_per);
+    // Small-M path: the shared memory per block grows with M, so check that the grid (which sets the
+    // decomposition) is actually co-resident at the final size and shrink it otherwise (one wave)
+    if (smallm)
+    {
+        for (int it = 0; it < 4; ++it)
+        {
+            int maxb2 = 1;
+            auto key2 = std::make_pair(fn, smem);
+            auto it2 = gemv_occ_cache[device].find(key2);
+            if (it2 != gemv_occ_cache[device].end()) maxb2 = it2->second;
+            else
+            {
+                cudaOccupancyMaxActiveBlocksPerMultiprocessor(&maxb2, fn, NUM_THREADS, smem);
+                gemv_occ_cache[device][key2] = maxb2;
+            }
+            if (MAX(maxb2, 1) * num_sms >= grid) break;
+            grid = MIN(MAX(maxb2, 1) * num_sms, 1024);
+            decomp(grid, ksplit, rows_per);
+            smem = smem_for(rows_per);
+        }
+    }
     if (ksplit > SQ_KSPLIT_CAP) return false;
     if (size_n / 256 > SQ_COUNTERS_CAP) return false;
 
@@ -302,9 +347,10 @@ bool exl3_gemv_int8
 
     // Per-slice-scale kernel: m == 1, plus m == 2 in plain int8 mode (rows share the decoded
     // weights and the B stream; measured on 3090, larger m and batched residual lose to the fp16
-    // tensor-core kernel). Falls through to the cooperative kernel on a constraint miss at m == 1;
-    // batched rows beyond the gate go straight to the regular kernel.
-    if (size_m <= (residual ? 1 : 2) && exl3_gemv_int8_sq(
+    // tensor-core kernel), plus m = 3..8 on the small-M path (sm_12x, see exl3_gemv_int8_sq_max_m).
+    // Falls through to the cooperative kernel on a constraint miss at m == 1; batched rows beyond
+    // the gate go straight to the regular kernel.
+    if (size_m <= (residual ? 1 : exl3_gemv_int8_sq_max_m(device)) && exl3_gemv_int8_sq(
         (const half*) A.data_ptr(), (const uint16_t*) B.data_ptr(), C.data_ptr(),
         size_m, size_k, size_n, K, half_k, c_fp32, residual,
         (const half*) suh->data_ptr(), (half*) A_had->data_ptr(), (const half*) svh->data_ptr(),
