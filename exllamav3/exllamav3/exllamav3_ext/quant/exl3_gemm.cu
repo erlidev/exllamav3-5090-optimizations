@@ -14,6 +14,7 @@ namespace cg = cooperative_groups;
 #include "exl3_gemv.cuh"
 #include "exl3_gemv_int8.cuh"
 #include "coop_autotune.cuh"
+#include "exl3_pdl.cuh"
 #include <set>
 #include <vector>
 
@@ -164,6 +165,9 @@ int exl3_gemm_gr
     // Turing allows only 64 KB of dynamic shared memory per block, so the fixed SMEM_MAX
     // request would fail the launch there. Ask for what this device actually permits.
     int smem_max = DevCtx::instance().get_smem_request(device);
+    // sm_120: programmatic dependent launch (the kernels prefetch weights to L2 before waiting on
+    // the previous grid, exl3_pdl.cuh). EXL3_GEMM_PDL=0 disables it
+    bool pdl = exl3_gemm_pdl_enabled(device);
 
     // Dispatch. 16 * K uint16 per tile for integer K; half-integer bitrates (K + 0.5, mul1 only) carry 16 * K + 8
     const int tile_u16 = B.size(2);
@@ -251,7 +255,7 @@ int exl3_gemm_gr
     {
         uint64_t autotune_key = gemm_autotune_hash(MAX(size_m, 2), size_k, size_n, K, c_fp32, device, cc, num_sms, cb, half_k);
         CoopAutotuneLaunch tuned;
-        if (CoopKernelAutotuner::launch_locked(autotune_key, kernelArgs, smem_max, stream, &tuned))
+        if (CoopKernelAutotuner::launch_locked(autotune_key, kernelArgs, smem_max, stream, &tuned, pdl))
         {
             add_graph_args((void*) tuned.kernel);
             cuda_check(cudaPeekAtLastError());
@@ -282,7 +286,7 @@ int exl3_gemm_gr
         }
         TORCH_CHECK(!candidates.empty(), "exl3_gemm autotune: no compatible kernel shapes");
 
-        tuned = CoopKernelAutotuner::launch(autotune_key, candidates, kernelArgs, smem_max, stream, (size_t) size_k * size_n);
+        tuned = CoopKernelAutotuner::launch(autotune_key, candidates, kernelArgs, smem_max, stream, (size_t) size_k * size_n, pdl);
         if (graph)
         add_graph_args((void*) tuned.kernel);
         cuda_check(cudaPeekAtLastError());
@@ -304,14 +308,15 @@ int exl3_gemm_gr
         kernel_attr_set[device].insert((void*) kernel);
         cuda_check(cudaPeekAtLastError());
     }
-    cudaLaunchCooperativeKernel
+    exl3_coop_launch
     (
         (void*) kernel,
         num_sms,
         block_dim,
         kernelArgs,
         smem_max,
-        stream
+        stream,
+        pdl
     );
     add_graph_args((void*) kernel);
 
@@ -523,6 +528,9 @@ int exl3_mgemm_gr
     cudaGetDevice(&device);
     int total_sms = DevCtx::instance().get_num_sms(device);
     int smem_max = DevCtx::instance().get_smem_request(device);
+    // sm_120: programmatic dependent launch (the kernels prefetch weights to L2 before waiting on
+    // the previous grid, exl3_pdl.cuh). EXL3_GEMM_PDL=0 disables it
+    bool pdl = exl3_gemm_pdl_enabled(device);
     int num_sms = force_num_sms ? force_num_sms : total_sms;
     int cc = DevCtx::instance().get_cc(device);
     int* locks = DevCtx::instance().get_locks(device);
@@ -598,7 +606,7 @@ int exl3_mgemm_gr
         if (had_src_list) autotune_key ^= 0x9e3779b97f4a7c15ull;   // sliced launches tune separately
 
         CoopAutotuneLaunch tuned;
-        if (CoopKernelAutotuner::launch_locked(autotune_key, kernelArgs, smem_max, stream, &tuned))
+        if (CoopKernelAutotuner::launch_locked(autotune_key, kernelArgs, smem_max, stream, &tuned, pdl))
         {
             add_graph_args((void*) tuned.kernel);
             cuda_check(cudaPeekAtLastError());
@@ -631,7 +639,7 @@ int exl3_mgemm_gr
             }
             TORCH_CHECK(!candidates.empty(), "exl3_mgemm autotune: no compatible kernel shapes");
 
-            tuned = CoopKernelAutotuner::launch(autotune_key, candidates, kernelArgs, smem_max, stream, (size_t) size_k * size_n * bszm);
+            tuned = CoopKernelAutotuner::launch(autotune_key, candidates, kernelArgs, smem_max, stream, (size_t) size_k * size_n * bszm, pdl);
             add_graph_args((void*) tuned.kernel);
 
             // DBGI10(size_m, size_k, size_n, K, bszm_in, bszm_out, tuned.tag, tuned.block_dim, tuned.num_sms, tuned.concurrency);
@@ -667,14 +675,15 @@ int exl3_mgemm_gr
         kernel_attr_set[device].insert((void*) kernel);
     }
 
-    cudaLaunchCooperativeKernel
+    exl3_coop_launch
     (
         (void*) kernel,
         block_grid,
         block_dim,
         kernelArgs,
         smem_max,
-        stream
+        stream,
+        pdl
     );
     add_graph_args((void*) kernel);
 

@@ -32,7 +32,8 @@ public:
         void** kernel_args,
         size_t smem,
         cudaStream_t stream,
-        CoopAutotuneLaunch* launch_config = nullptr
+        CoopAutotuneLaunch* launch_config = nullptr,
+        bool pdl = false
     );
 
     static CoopAutotuneLaunch launch
@@ -42,6 +43,7 @@ public:
         void** kernel_args,
         size_t smem,
         cudaStream_t stream,
-        size_t numel_B = 1e9
+        size_t numel_B = 1e9,
+        bool pdl = false
     );
 };

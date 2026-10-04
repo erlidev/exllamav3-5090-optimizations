@@ -26,6 +26,7 @@
 #include "exl3_dq.cuh"
 #include "exl3_kernel_map.cuh"
 #include "hadamard_inner.cuh"
+#include "exl3_pdl.cuh"
 
 #define EXL3_GEMV_MAX_M 8
 
@@ -204,6 +205,9 @@ void exl3_gemv_kernel(EXL3_GEMM_ARGS)
     static_assert(!TWO_PER_LOAD || WNT % 2 == 0, "two tiles per warp load needs an even tile count per warp");
 
     auto grid = cooperative_groups::this_grid();
+
+    // sm_120 programmatic dependent launch: prefetch weights, then wait on the previous grid
+    exl3_pdl_prologue(B, (size_t) (size_k / 16) * (size_n / 16) * TWORDS * 4);
 
     // Input scales and Hadamard transform, same as exl3_gemm_kernel
     {

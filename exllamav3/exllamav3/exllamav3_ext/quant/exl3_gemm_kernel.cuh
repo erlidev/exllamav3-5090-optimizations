@@ -4,12 +4,16 @@
 #include "hadamard_inner.cuh"
 #include "exl3_gemm_inner.cuh"
 #include "exl3_devctx.cuh"
+#include "exl3_pdl.cuh"
 
 template<EXL3_GEMM_T_ARGS>
 __global__ __launch_bounds__(EXL3_GEMM_BASE_THREADS * TILESIZE_K / 16)
 void exl3_gemm_kernel(EXL3_GEMM_ARGS)
 {
     auto grid = cg::this_grid();
+
+    // sm_120 programmatic dependent launch: prefetch weights, then wait on the previous grid
+    exl3_pdl_prologue(B, (size_t) (size_k / 16) * (size_n / 16) * (half_k ? 16 * bits + 8 : 16 * bits) * 2);
 
     // if (suh)
     {
@@ -91,6 +95,21 @@ void exl3_mgemm_kernel(EXL3_MGEMM_ARGS)
 {
     int bszm = MAX(bszm_in, bszm_out);
     auto grid = cg::this_grid();
+
+    // sm_120 programmatic dependent launch: prefetch this z-slot's weights (unindexed launches
+    // only: indices may come from the previous grid), then wait on the previous grid
+    {
+        const uint16_t* pf = nullptr;
+        size_t pf_bytes = 0;
+        int j = blockIdx.z;
+        if (!B_indices && j < bszm)
+        {
+            pf = B_list[j];
+            int n_j = size_n_list ? size_n_list[j] : size_n;
+            pf_bytes = (size_t) (size_k / 16) * (n_j / 16) * (half_k ? 16 * bits + 8 : 16 * bits) * 2;
+        }
+        exl3_pdl_prologue_part(pf, pf_bytes, blockIdx.x, gridDim.x);
+    }
 
     #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ > 890)
         int* barrier_counters_sense = locks + BARRIER_LOCKS_OFFSET;

@@ -9,6 +9,7 @@ namespace cg = cooperative_groups;
 #include "../util.cuh"
 #include "exl3_gemv_kernel.cuh"
 #include "exl3_devctx.cuh"
+#include "exl3_pdl.cuh"
 #include <map>
 
 /*
@@ -169,14 +170,15 @@ bool exl3_gemv_try_launch
     int grid = MIN(size_n / cols, max_blocks);
     if (grid < 1) return false;
 
-    cuda_check(cudaLaunchCooperativeKernel
+    cuda_check(exl3_coop_launch
     (
         kernel,
         dim3(grid),
         dim3(block_dim),
         kernel_args,
         0,
-        stream
+        stream,
+        exl3_gemm_pdl_enabled(device)
     ));
 
     if (launched_kernel) *launched_kernel = kernel;

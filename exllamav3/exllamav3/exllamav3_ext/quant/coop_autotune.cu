@@ -4,6 +4,7 @@
 #include <ATen/cuda/CUDAContext.h>
 
 #include "coop_autotune.cuh"
+#include "exl3_pdl.cuh"
 
 #include <algorithm>
 #include <cstdlib>
@@ -594,7 +595,8 @@ bool CoopKernelAutotuner::launch_locked
     void** kernel_args,
     size_t smem,
     cudaStream_t stream,
-    CoopAutotuneLaunch* out_launch_config
+    CoopAutotuneLaunch* out_launch_config,
+    bool pdl
 )
 {
     CoopAutotuneLaunch launch_config;
@@ -607,14 +609,15 @@ bool CoopKernelAutotuner::launch_locked
     }
 
     set_kernel_attr_once(launch_config.kernel, smem);
-    cuda_check(cudaLaunchCooperativeKernel
+    cuda_check(exl3_coop_launch
     (
         launch_config.kernel,
         dim3(launch_config.num_sms, 1, launch_config.concurrency),
         launch_config.block_dim,
         kernel_args,
         smem,
-        stream
+        stream,
+        pdl
     ));
 
     if (out_launch_config) *out_launch_config = launch_config;
@@ -628,27 +631,29 @@ CoopAutotuneLaunch CoopKernelAutotuner::launch
     void** kernel_args,
     size_t smem,
     cudaStream_t stream,
-    size_t numel_B
+    size_t numel_B,
+    bool pdl
 )
 {
     CoopAutotuneLaunch launch_config;
     uint64_t salted_hash = salt_hash(hash);
 
-    if (launch_locked(hash, kernel_args, smem, stream, &launch_config))
+    if (launch_locked(hash, kernel_args, smem, stream, &launch_config, pdl))
         return launch_config;
 
     if (launch_from_disk_cache(salted_hash, candidates, &launch_config))
     {
         launch_cache[salted_hash] = launch_config;
         set_kernel_attr_once(launch_config.kernel, smem);
-        cuda_check(cudaLaunchCooperativeKernel
+        cuda_check(exl3_coop_launch
         (
             launch_config.kernel,
             dim3(launch_config.num_sms, 1, launch_config.concurrency),
             launch_config.block_dim,
             kernel_args,
             smem,
-            stream
+            stream,
+            pdl
         ));
         return launch_config;
     }
@@ -661,14 +666,15 @@ CoopAutotuneLaunch CoopKernelAutotuner::launch
     store_disk_cache(salted_hash, launch_config);
 
     set_kernel_attr_once(launch_config.kernel, smem);
-    cuda_check(cudaLaunchCooperativeKernel
+    cuda_check(exl3_coop_launch
     (
         launch_config.kernel,
         dim3(launch_config.num_sms, 1, launch_config.concurrency),
         launch_config.block_dim,
         kernel_args,
         smem,
-        stream
+        stream,
+        pdl
     ));
 
     return launch_config;
