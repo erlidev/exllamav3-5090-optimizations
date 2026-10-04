@@ -234,3 +234,15 @@ summary tables (runs locally). `bench/spec_sweep.sh` is the Phase A sweep (plain
 - The drafts live on the host in `/opt/models/exl3opt` (bf16 download + our EXL3 conversions), mounted at `/drafts`
   (`EXL3OPT_DRAFTS` in `compose.komodo.yml`). Until the bench stack is redeployed with that mount, run in a sibling
   container with the same image/volumes plus `/drafts` (label `exl3opt.role=drafts`, `EXL3OPT_ROLE=drafts scripts/dexec.sh`).
+
+## MTP round profiler: `bench.mtp_profile` (13-mtp-profile)
+`python -m bench.mtp_profile [--contexts 0,32768,131072] [--draft mtp|none] [--trace] [--tag T]` loads the production spec
+config (`bench.spec.load_spec`: 153,600-token 8-bit cache, MTP draft 4, bs1) and, per context depth, runs one greedy
+generation through the stock `Generator` (ctx 0: prompt `code`; else workload excerpt + "summarize", as `bench spec`).
+Each `iterate()` (= one speculative round) is measured in three passes: `timer` (perf_counter around the generator phases,
+unperturbed wall + tau), `prof` (torch.profiler; every GPU op attributed to the phase range enclosing its launch call, graph
+kernels via the graph launch's correlation id; per round GPU busy, idle gaps charged to the phase that ends them, launches,
+host syncs, kernel categories) and `attrib` (plus ranges around every module forward: kernel time per module type).
+Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd` (verify forward), `v.sample`, `v.rewind`,
+`d.fixup` (MTP draft-KV prefill of accepted tokens). Only instance / class attribute patches, exllamav3 untouched.
+`--draft none` profiles plain M=1 decode rounds the same way. Output: `results/profiles/<ts>_<tag>.json`.

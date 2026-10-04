@@ -55,6 +55,7 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
      - per-round overhead in the draft passes;
      - item 6 (graph-boundary idle).
    - Production config is MTP draft length 4. The bench has a spec mode in `bench/spec.py`.
+   - **Profile done 2026-10-04** (`docs/research/13-mtp-profile.md`, tool `bench/mtp_profile.py`): round 19.4 ms at ctx 0 → 23.2 ms at 128k; verify 80% (M=5 linears run the fp16 GEMM path, +2.8 ms over M=1), draft LM head 2.0 ms, GPU idle 1.8 ms. Ranked list in 13 §5; start with #1b/#1 (multi-row int8 GEMV + PDL for the verify).
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
 4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.

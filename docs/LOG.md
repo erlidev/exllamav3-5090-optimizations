@@ -339,3 +339,23 @@ noise), verdict (kept / reverted / neutral), commit.
 - Lossless: all divergences (DFlash2 and MTP control) at plain's 2nd choice, top-2 gap <= 0.043, same positions.
 - Recommendation: 5.0 bpw, static ndt 7 (+13% short-context e2e vs MTP4); Phase B ring would bring the cost to ~+2.4 GiB.
 - 2026-10-04 — DFlash2 closed by user decision; see docs/research/12-dflash2-conclusion.md. Focus returns to MTP.
+
+## 2026-10-04 — MTP4 round profile (MEASUREMENT, HANDOFF 2a) — see 13
+- New `bench/mtp_profile.py`: per-round phase breakdown of the stock Generator's MTP4 rounds (timer / torch.profiler with
+  launch-correlated phase attribution / per-module attribution), production config, GPU idle (0%, 34 C) before.
+  Results `results/profiles/20261004T170804Z_mtp4-round.json`, plain M=1 reference `..._171115Z_plain-round.json`,
+  kernels M=1/5/8 `results/kernels/20261004T171224Z_m1-vs-m5.json`.
+- Round wall 19.38 / 19.80 / 20.43 / 23.15 ms at ctx 0 / 8k / 32k / 128k (plain M=1 step 13.08 / - / 13.84 / 15.80).
+  ctx 0 GPU: verify 15.43 busy + 0.77 idle; draft MTP layer 4 x 0.197; draft LM head 4 x 0.497 (= 2.0 ms, 10% of the
+  round); rollback/fixup/sampling 0.2 busy; GPU idle 1.78 ms total (draft-loop host syncs ~0.5, verify-internal 0.77,
+  accept tail ~0.45). 15-17 cudaStreamSynchronize per round (draft ids D2H for the host-side embedding, per-position sampling).
+- Verify M=5 = +2.84 ms over M=1 decode: linears ~+2.1 (int8 sq GEMV only for m <= 2; M=5 runs the autotuned fp16
+  `exl3_gemm_kernel` / QTIP gemv, no PDL; microbench M=5 +8..+50% per layer, M=8 == M=5) + GDN history kernel +0.59
+  (0.82 vs 0.23 ms; writes 720 MiB of states per verify). Rewind = 160.6 us state copy when a draft is rejected.
+- Context scaling is all attention: +2.73 ms verify (qattn 180.6 us/layer @128k, ~1.5 TB/s) + 0.80 ms draft (1 layer
+  read 5x per round). 163 -> 119 tok/s at 128k = -13% round cost, -16% acceptance (tau 3.29 short set vs 2.5-2.8 on the
+  long-document prompts); at 8k the drop is nearly all acceptance (+2% round time).
+- Ideal verify stream (14.54 GB weights + state + KV @1.79 TB/s) = 41% / 43% / 46% of the round at 0 / 32k / 128k.
+- Ranked opportunities (13 §5): M<=8 int8 GEMV for verify (+8-13%), truncated-vocab draft head (up to +9% minus tau
+  loss), state replay (+2.5-4%, -0.42/-0.56 GiB), draft-loop graphs (+1.5-3%), verify graph-boundary idle (+1.5-2.5%),
+  batched greedy accept (+1-1.5%), fixup folded into draft step 0 (+1%), windowed draft attention (+3.5% @128k, -0.3 GiB).
