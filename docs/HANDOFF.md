@@ -46,10 +46,12 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 - The `sm_120a` build target: nothing needs it.
 
 ## Next-session queue, in order
-1. **Update to the latest upstream release, v1.5.4.** Re-vendor exllamav3 v1.5.4 and rebase our commits on top. Then re-run correctness and the quick bench to confirm that every kept change still holds. This may also settle the DFlash2 question in the next item.
+1. ~~**Update to upstream v1.5.4.**~~ **Done 2026-10-04** (vendor commit `5682512`, see `docs/research/09-rebase-1.5.4.md`). Bit-exact logits, no regressions. The correctness reference was regenerated because of upstream's new short-prompt GEMM tiles; the old one is in `results/reference/pre154/`.
 2. **DFlash2 instead of MTP.** The user is switching speculative decoding to DFlash2, which recently landed in exllamav3. Steps:
-   - Check whether vendored v1.5.3 has the DFlash2 support the user wants, or whether a newer upstream must be merged in. If it must, re-vendor and rebase our commits.
-   - Get or produce a DFlash2 draft for the test model.
+   - Research is done (`docs/research/10-dflash2.md`): DFlash2 is already in v1.5.4, so no merge is needed. The draft is `z-lab/Qwen3.8-27B-DFlash2` (1.9B params).
+   - Phase A: quantize the draft at 4, 5, 6 and 8 bpw, then measure acceptance, e2e tok/s and VRAM against bf16 and MTP4.
+   - Phase B: a windowed ring for the draft KV cache. The draft only attends over a 2048-token window, but stock exllamav3 allocates its KV at full context size.
+     - Open user decision: on a prefix-cache hit, either (a) accept lower acceptance for up to one window, or (b) recompute the draft KV.
    - Add DFlash2 end-to-end metrics to the bench, and re-baseline.
    - MTP-specific optimization is **cancelled**.
    - **Critical user requirement: DFlash2 must be lean on VRAM.**
