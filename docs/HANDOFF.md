@@ -52,6 +52,11 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
    - Get or produce a DFlash2 draft for the test model.
    - Add DFlash2 end-to-end metrics to the bench, and re-baseline.
    - MTP-specific optimization is **cancelled**.
+   - **Critical user requirement: DFlash2 must be lean on VRAM.**
+     - Its VRAM use should match MTP, or come as close as possible.
+     - Its VRAM must not grow with context length. Avoid any draft-side KV or cache that scales with context.
+     - Don't quantize the draft so hard that acceptance drops. DFlash2 is only worth it if its acceptance rate keeps it faster end to end than MTP.
+     - Report the draft's VRAM, both at rest and across context lengths, next to its acceptance rate and e2e tok/s, all compared with MTP.
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
 4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
