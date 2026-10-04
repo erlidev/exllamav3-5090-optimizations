@@ -1,0 +1,62 @@
+# Handoff — state at end of session 1 (2026-10-04)
+
+Start here in a new session. Then read `AGENTS.md` (workflow and rules), `docs/BENCHMARK.md` (harness), and the research notes `docs/research/00`–`08` in order. `docs/LOG.md` holds every experiment.
+
+## Infrastructure
+- **Repo:** `erlidev/exllamav3-5090-optimizations` (private). exllamav3 v1.5.3 (`d3739fd`) is vendored in `exllamav3/`, and all our changes are commits on top of it. Use `git diff 4bb8403 -- exllamav3/` to see the full delta against upstream.
+- **Server:** `ubuntu-5090`. The Komodo stack `exllamav3-5090-optimizations` (compose file `compose.komodo.yml`) runs one idle bench container (label `exl3opt.role=bench`).
+  - Code is synced with `scripts/sync.sh` into `/opt/stacks/exl3opt-dev`, which the container sees as `/workspace`.
+  - Run commands inside the container with `scripts/dexec.sh`.
+  - All SSH goes through one ControlMaster socket: `~/.ssh/cm/ubuntu-5090.sock`.
+  - Leave Komodo "Poll for updates / Auto update" **off**: a redeploy restarts the container and kills running benchmarks.
+- **ninfer reference:** source and build are in `/opt/models/ninfer/src` (image `ninfer-ref:local`); the Qwen3.8-27B NVFP4 artifact is in `/opt/models/ninfer/Qwen3.8-27B-nvfp4-NInfer`. Groupwise-int is out of scope (user decision).
+- **TabbyAPI production** (`/opt/stacks/tabbyapi`, currently stopped) still uses stock exllamav3 1.5.2. **Nothing from this fork is deployed yet.**
+- **Lessons:**
+  - Never `git commit -a` while a subagent has uncommitted edits.
+  - Prefill drifts about ±2% with GPU temperature (475 W cap). Trust paired alternating A/B runs (`bench/prefill_ab.py`) over single full-suite runs.
+
+## Results so far
+Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1.5 Qwen3.8-27B EXL3 4.50 bpw with an 8-bit KV cache.
+
+| Metric | Upstream v1.5.3 baseline | Now | ninfer NVFP4 |
+|---|---|---|---|
+| Prefill 2k | 3,854 | ~7,200 † | 12,524 |
+| Prefill 8k | 3,707 | ~6,450 † | 11,599 |
+| Prefill 32k | 3,313 | ~5,380 | 9,713 |
+| Prefill 128k | 2,331 | ~3,280 | 5,865 |
+| Decode bs1, ctx 0 | 73.3 | 76.4 | 79.3 (short) |
+| Decode bs1, 32k | 66.6 | 72.4 | 75.2 |
+| Decode bs1, 128k | 53.8 | 63.4 | — |
+| MTP4 e2e | 151.8 | 155.2 | 178 (MTP4) |
+
+† From paired A/B runs. The single full run `results/20261004T020118Z_qattn_full.json` measured prefill 6,665 at 2k and 6,335 at 8k; its other numbers match. The latest quick baseline is `results/baseline_int8.json`, recorded before the attention work in 08.
+
+**Changes kept** (each is gated to sm_12x and has a disable switch):
+- **Decode GEMV, 02:** faster split-K reduction plus programmatic dependent launch with L2 weight prefetch. Disable: `EXL3_GEMV_PDL=0`.
+- **Prefill FP16 GEMM, 04:** TMA warp-specialized kernel, bit-identical output. Disable: `EXL3_HGEMM_TMA=0`.
+- **Prefill fusions, 05:** SwiGLU in the GEMM epilogue, faster gated RMSNorm. Bit-identical.
+- **INT8 prefill, 06/07:** INT8 activations in EXL3's Hadamard-rotated basis with per-128-block scales and INT8 IMMA GEMMs at about 477 TOPS. **Default on, all layers.** KL 3.0e-3 against FP16 prefill; the user accepted that. Disable: `EXL3_PREFILL_INT8=0`. An optional per-model policy exists (`EXL3_PREFILL_INT8_POLICY`, example `policies/*_int8_l9.json`) but is unused by decision, since per-model calibration is unwanted.
+- **Attention on the 8-bit KV cache, 08:** direct-read decode/verify kernels and a prefill kernel. Disable: `EXL3_QATTN_DECODE=0` and `EXL3_QATTN_PREFILL=0`. The correctness reference was regenerated for this; the old one is in `results/reference/pre08/`.
+
+**Rejected:**
+- FP8 activations: KL ≈ 0.05.
+- Chunk 4096: user prefers 2048.
+- The l9 partial-INT8 policy: model-specific.
+- Weight caching: a bad VRAM tradeoff.
+- The `sm_120a` build target: nothing needs it.
+
+## Next-session queue, in order
+1. **DFlash2 instead of MTP.** The user is switching speculative decoding to DFlash2, which recently landed in exllamav3. Steps:
+   - Check whether vendored v1.5.3 has the DFlash2 support the user wants, or whether a newer upstream must be merged in. If it must, re-vendor and rebase our commits.
+   - Get or produce a DFlash2 draft for the test model.
+   - Add DFlash2 end-to-end metrics to the bench, and re-baseline.
+   - MTP-specific optimization is **cancelled**.
+2. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
+3. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
+4. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
+5. **Decode graph-boundary idle,** about 0.7 ms per token (~5%). Norms and residual adds run outside the per-layer CUDA graphs (02).
+6. **Open user decision:** keep the qattn prefill kernel on at short context? It is −0.9% at 2k and +4.3% at 128k. Gating it by context length needs plumbing.
+7. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
+8. **Non-code levers, user's call:**
+   - Raise the power limit from 475 W toward 575 W; prefill is power-bound.
+   - Allow Nsight Compute counters with the host option `NVreg_RestrictProfilingOnRootUsers=0`.

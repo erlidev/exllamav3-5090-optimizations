@@ -17,4 +17,4 @@ scripts/dexec.sh python -m bench profile --mode decode  # top kernels, launches/
 scripts/dexec.sh python -m bench kernels                # EXL3 linear microbench at the model's layer shapes
 ```
 Pull results back: `rsync -a --exclude scratch -e "ssh -o ControlPath=$HOME/.ssh/cm/ubuntu-5090.sock" ubuntu-5090:/opt/stacks/exl3opt-dev/results/ results/`.
-See `AGENTS.md` for the full workflow and rules, `docs/BENCHMARK.md` for the harness.
+See `AGENTS.md` for the full workflow and rules, and `docs/HANDOFF.md` for current state and the next-session queue. `docs/BENCHMARK.md` for the harness.
