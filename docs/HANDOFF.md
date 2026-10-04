@@ -51,7 +51,11 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
    - Research is done (`docs/research/10-dflash2.md`): DFlash2 is already in v1.5.4, so no merge is needed. The draft is `z-lab/Qwen3.8-27B-DFlash2` (1.9B params).
    - Phase A: quantize the draft at 4, 5, 6 and 8 bpw, then measure acceptance, e2e tok/s and VRAM against bf16 and MTP4.
    - Phase B: a windowed ring for the draft KV cache. The draft only attends over a 2048-token window, but stock exllamav3 allocates its KV at full context size.
-     - Open user decision: on a prefix-cache hit, either (a) accept lower acceptance for up to one window, or (b) recompute the draft KV.
+     - **User decision (2026-10-04): cache draft windows like prefix caching.**
+       - Keep draft KV pages keyed by the target's page hashes in a bounded LRU pool, retaining only the last window (about 8–9 pages of 256 tokens) of each finished sequence.
+       - The user sets the number of cached windows. Each one is about 20 MiB in 8-bit; look at upstream's host-memory pool for recurrent-state checkpoints, added in v1.5.4, as a model or for host offload.
+       - On a prefix hit, restore whatever window pages are cached. For pages that aren't cached, fall back to option (a): accept lower acceptance until the window refills. Never recompute.
+       - The cost must stay fixed (number of windows × window size) and must not depend on context length.
    - Add DFlash2 end-to-end metrics to the bench, and re-baseline.
    - MTP-specific optimization is **cancelled**.
    - **Critical user requirement: DFlash2 must be lean on VRAM.**
