@@ -47,27 +47,14 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 
 ## Next-session queue, in order
 1. ~~**Update to upstream v1.5.4.**~~ **Done 2026-10-04** (vendor commit `5682512`, see `docs/research/09-rebase-1.5.4.md`). Bit-exact logits, no regressions. The correctness reference was regenerated because of upstream's new short-prompt GEMM tiles; the old one is in `results/reference/pre154/`.
-2. **DFlash2 instead of MTP.** The user is switching speculative decoding to DFlash2, which recently landed in exllamav3. Steps:
-   - Research is done (`docs/research/10-dflash2.md`): DFlash2 is already in v1.5.4, so no merge is needed. The draft is `z-lab/Qwen3.8-27B-DFlash2` (1.9B params).
-   - Phase A: quantize the draft at 4, 5, 6 and 8 bpw, then measure acceptance, e2e tok/s and VRAM against bf16 and MTP4.
-   - **Phase A done** (`docs/research/11-dflash2-phaseA.md`): 5.0 bpw draft, fixed draft length 7.
-     - Speed: 184 tok/s against MTP4's 163, +13% on short prompts. Level with MTP4 or slightly behind at 8k–128k.
-     - VRAM beyond the plain model: 3.89 GiB against MTP4's 1.09. That is draft weights 1.35 + draft KV 1.56 + target recurrent-state history 0.99 (one ~145 MiB state per draft token).
-   - Phase C (after B): stop keeping one full target recurrent state per draft position. Instead, roll back by replaying the accepted tokens' small per-token inputs through the recurrence. Saves ~0.85 GiB for DFlash2 and ~0.45 for MTP, and applies to any hybrid-recurrent model.
-   - Phase D: find out why DFlash2 gives no speedup at 8k+ context. Profile the draft, verify and accept steps per round at 32k against short context.
-   - Phase B: a windowed ring for the draft KV cache. The draft only attends over a 2048-token window, but stock exllamav3 allocates its KV at full context size.
-     - **User decision (2026-10-04): cache draft windows like prefix caching.**
-       - Keep draft KV pages keyed by the target's page hashes in a bounded LRU pool, retaining only the last window (about 8–9 pages of 256 tokens) of each finished sequence.
-       - The user sets the number of cached windows. Each one is about 20 MiB in 8-bit; look at upstream's host-memory pool for recurrent-state checkpoints, added in v1.5.4, as a model or for host offload.
-       - On a prefix hit, restore whatever window pages are cached. For pages that aren't cached, fall back to option (a): accept lower acceptance until the window refills. Never recompute.
-       - The cost must stay fixed (number of windows × window size) and must not depend on context length.
-   - Add DFlash2 end-to-end metrics to the bench, and re-baseline.
-   - MTP-specific optimization is **cancelled**.
-   - **Critical user requirement: DFlash2 must be lean on VRAM.**
-     - Its VRAM use should match MTP, or come as close as possible.
-     - Its VRAM must not grow with context length. Avoid any draft-side KV or cache that scales with context.
-     - Don't quantize the draft so hard that acceptance drops. DFlash2 is only worth it if its acceptance rate keeps it faster end to end than MTP.
-     - Report the draft's VRAM, both at rest and across context lengths, next to its acceptance rate and e2e tok/s, all compared with MTP.
+2. ~~**DFlash2 instead of MTP.**~~ **Closed 2026-10-04 by user decision.** The focus is back on optimizing MTP. On Swift-1.5 DFlash2 is only +13% on short prompts and gives no gain at 8k+. Its ceiling is about 1.14× because of acceptance, and it uses much more VRAM. See `docs/research/12-dflash2-conclusion.md`.
+2a. **MTP optimization (reinstated, top priority).** Measure first: break down an MTP4 round (draft passes, verify, accept/rollback, graph-boundary idle) at short context and at 32k/128k.
+   - Candidates:
+     - recurrent-state replay instead of keeping one state per draft position (~0.45 GiB VRAM; generic to hybrid-recurrent models);
+     - the drop in spec-decode throughput at long context (163 → 119 tok/s at 128k);
+     - per-round overhead in the draft passes;
+     - item 6 (graph-boundary idle).
+   - Production config is MTP draft length 4. The bench has a spec mode in `bench/spec.py`.
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
 4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
