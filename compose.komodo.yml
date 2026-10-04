@@ -7,6 +7,8 @@
 #            EXL3OPT_WORKSPACE on the host (default /opt/stacks/exl3opt-dev), bind-mounted at
 #            /workspace. exllamav3's CUDA extension JIT-builds into the exl3opt-cache volume.
 #   Model:   EXL3OPT_MODELS (default /opt/models/tabbyapi, read-only) -> /models
+#   Drafts:  EXL3OPT_DRAFTS (default /opt/models/exl3opt, writable: DFlash2 draft bf16 + our EXL3
+#            conversions) -> /drafts. Must exist on the host before (re)deploying.
 #   Rebuild: only when docker/Dockerfile changes (Komodo: Redeploy with build).
 services:
   bench:
@@ -28,6 +30,7 @@ services:
     volumes:
       - ${EXL3OPT_WORKSPACE:-/opt/stacks/exl3opt-dev}:/workspace
       - ${EXL3OPT_MODELS:-/opt/models/tabbyapi}:/models:ro
+      - ${EXL3OPT_DRAFTS:-/opt/models/exl3opt}:/drafts
       - exl3opt-cache:/cache
 
 volumes:
