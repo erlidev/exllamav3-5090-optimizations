@@ -46,17 +46,18 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 - The `sm_120a` build target: nothing needs it.
 
 ## Next-session queue, in order
-1. **DFlash2 instead of MTP.** The user is switching speculative decoding to DFlash2, which recently landed in exllamav3. Steps:
+1. **Update to the latest upstream release, v1.5.4.** Re-vendor exllamav3 v1.5.4 and rebase our commits on top. Then re-run correctness and the quick bench to confirm that every kept change still holds. This may also settle the DFlash2 question in the next item.
+2. **DFlash2 instead of MTP.** The user is switching speculative decoding to DFlash2, which recently landed in exllamav3. Steps:
    - Check whether vendored v1.5.3 has the DFlash2 support the user wants, or whether a newer upstream must be merged in. If it must, re-vendor and rebase our commits.
    - Get or produce a DFlash2 draft for the test model.
    - Add DFlash2 end-to-end metrics to the bench, and re-baseline.
    - MTP-specific optimization is **cancelled**.
-2. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
-3. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
-4. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
-5. **Decode graph-boundary idle,** about 0.7 ms per token (~5%). Norms and residual adds run outside the per-layer CUDA graphs (02).
-6. **Open user decision:** keep the qattn prefill kernel on at short context? It is −0.9% at 2k and +4.3% at 128k. Gating it by context length needs plumbing.
-7. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
-8. **Non-code levers, user's call:**
+3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
+4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
+5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
+6. **Decode graph-boundary idle,** about 0.7 ms per token (~5%). Norms and residual adds run outside the per-layer CUDA graphs (02).
+7. **Open user decision:** keep the qattn prefill kernel on at short context? It is −0.9% at 2k and +4.3% at 128k. Gating it by context length needs plumbing.
+8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
+9. **Non-code levers, user's call:**
    - Raise the power limit from 475 W toward 575 W; prefill is power-bound.
    - Allow Nsight Compute counters with the host option `NVreg_RestrictProfilingOnRootUsers=0`.
