@@ -3,7 +3,7 @@
 Performance work on [exllamav3](https://github.com/turboderp-org/exllamav3) targeting the
 **NVIDIA RTX 5090 (Blackwell consumer, sm_120)**, with a quick benchmark/correctness harness.
 
-- `exllamav3/` — vendored upstream v1.5.3 + our optimization commits
+- `exllamav3/` — vendored upstream v1.5.4 + our optimization commits
 - `bench/` — benchmark harness (`docs/BENCHMARK.md`)
 - `docs/research/` — research notes; `docs/LOG.md` — experiment log
 - Runs on the `ubuntu-5090` server in a Komodo-managed container (`compose.komodo.yml`)

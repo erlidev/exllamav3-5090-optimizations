@@ -306,3 +306,19 @@ noise), verdict (kept / reverted / neutral), commit.
 - Full suite `results/20261004T020118Z_qattn_full.json` vs int8fu_full: prefill -7.9 / -2.2 / 0.0 / +1.1 / +3.8% at
   2k..128k (single run, 2k is the cold first chunk; the ABAB numbers above are the reliable ones), decode/verify/MTP
   as in the decode entry.
+
+## 2026-10-04 — rebase onto upstream v1.5.4 (branch rebase-1.5.4) — see 09
+- Pristine vendor commit 5682512 (tree == upstream v1.5.4^{tree}), then our 17 exllamav3/ commits replayed with
+  `git format-patch -- exllamav3/` + `git am -3` (cebe1e9/d9ee3f7 dropped: an accidental SQ_ROWS_MAX change and its
+  revert, net zero). One conflict: mlp.py (upstream `capture_sens` calibration hook) -> fused SwiGLU skipped when
+  capture_sens is set. Delta vs vendor is otherwise textually identical to the old one.
+- Correctness vs old reference: logits bit-exact (prefill/decode/verify), MTP gens identical, plain:code differs at
+  token 16. Attributed to upstream 3bbc777 (EXL3 GEMM 32/48/64-row tiles + new autotune buckets for M > 16): the
+  77-token prompt is ingested at M = 76 on that path; pristine v1.5.3 vs v1.5.4 at M = 73/76/127 not bit-exact (top-1
+  0.986-1.0, KL 2-4.5e-4), M = 16/512 bit-exact; our tree all-switches-off == pristine v1.5.4 bit-exact.
+- Reference regenerated (old in results/reference/pre154/, incl. old autotune seed; seed now = live tune cache);
+  `--strict` PASS. All-switches-off (EXL3_GEMV_PDL/HGEMM_TMA/PREFILL_EPI/PREFILL_INT8/QATTN_DECODE/QATTN_PREFILL=0,
+  EXL3_GNORM_ROWS=1) vs a pristine-v1.5.4 reference: `--strict` PASS.
+- Quick `results/20261004T124031Z_rebase154.json`: decode/verify/MTP e2e unchanged vs pre-rebase (76.36 / 72.33 @32k,
+  S5@32k 59.69, MTP e2e 155.3; outputs + acceptance identical to baseline_int8); prefill 6,854 / 6,533 / 5,512 (single
+  cold run, treat as neutral); MTP TTFT reasoning 100.9 -> 67.7 ms (-33%, upstream multi-row tiles), code/prose -3%.

@@ -6,7 +6,8 @@ model is the production TabbyAPI model (Qwen3.8-27B Swift 1.5, EXL3 4.50 bpw, 8-
 draft 4) — but optimizations must not be special-cased to it.
 
 ## Layout
-- `exllamav3/` — vendored upstream exllamav3 **v1.5.3** (`d3739fd`). Our changes are commits on top;
+- `exllamav3/` — vendored upstream exllamav3 **v1.5.4** (`16a4979`, vendor commit `5682512`; was v1.5.3 / `4bb8403`, see
+  `docs/research/09-rebase-1.5.4.md`). Our changes are commits on top;
   `git diff <vendor-commit> -- exllamav3/` shows the full delta vs upstream.
 - `bench/` — benchmark + correctness harness (see `docs/BENCHMARK.md`).
 - `docker/Dockerfile`, `compose.komodo.yml` — the bench container (Komodo stack on the server).

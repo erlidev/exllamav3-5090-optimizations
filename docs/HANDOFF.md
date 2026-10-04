@@ -3,7 +3,7 @@
 Start here in a new session. Then read `AGENTS.md` (workflow and rules), `docs/BENCHMARK.md` (harness), and the research notes `docs/research/00`–`08` in order. `docs/LOG.md` holds every experiment.
 
 ## Infrastructure
-- **Repo:** `erlidev/exllamav3-5090-optimizations` (private). exllamav3 v1.5.3 (`d3739fd`) is vendored in `exllamav3/`, and all our changes are commits on top of it. Use `git diff 4bb8403 -- exllamav3/` to see the full delta against upstream.
+- **Repo:** `erlidev/exllamav3-5090-optimizations` (private). exllamav3 v1.5.4 (`16a4979`) is vendored in `exllamav3/` (vendor commit `5682512`; rebased from v1.5.3, see `docs/research/09-rebase-1.5.4.md`), and all our changes are commits on top of it. Use `git diff 5682512 -- exllamav3/` to see the full delta against upstream.
 - **Server:** `ubuntu-5090`. The Komodo stack `exllamav3-5090-optimizations` (compose file `compose.komodo.yml`) runs one idle bench container (label `exl3opt.role=bench`).
   - Code is synced with `scripts/sync.sh` into `/opt/stacks/exl3opt-dev`, which the container sees as `/workspace`.
   - Run commands inside the container with `scripts/dexec.sh`.
