@@ -185,3 +185,16 @@ setting (`env.prefill_int8`: on/off on device 0, FP16 keep-list); `prefill_ab` l
   `int8_study` basis `s` emulates one shared activation quantization per sibling group (gate/up, q/k/v, GDN qkv/z).
 - `bash bench/prof8k.sh TAG [ENV=...]`: nsys 8k prefill + kernel categories. `bash bench/int8_validate.sh`: the full
   validation batch of 06.
+
+## Quantized-cache attention tools (08-attention)
+- `python -m bench.qattn_test --mode decode|prefill [--ctx 4096,32768,131072] [--qlen 1,5|2048] [--layers 16] [--prof]`:
+  model-free check of the qattn kernels and the Triton path against exact fp32 attention over the exactly dequantized
+  8-bit cache (random K/V with outlier channels, shuffled pages, `--layers` caches so the loop streams from DRAM);
+  decode is timed through a CUDA graph. Reports error, µs per layer, GB/s (decode) or TFLOPS (prefill).
+- `python -m bench correctness --ref-dir DIR [--update-reference]`: compare against (or write) an alternate reference,
+  e.g. an exact fp32 decode attention run (`EXL3_QATTN_DEC_REF=1`, numerics only). The decode / verify segments
+  amplify rounding-level attention changes to KL ~2.5e-3 / ~3e-4 (08 §4); use a perturbation baseline before reading
+  KL there.
+- Toggles: `EXL3_QATTN_DECODE=0`, `EXL3_QATTN_PREFILL=0` (back to Triton); experiments: `EXL3_QATTN_DEC_CFG=kg,t,nst`,
+  `EXL3_QATTN_DEC_CTAS`, `EXL3_QATTN_DEC_MINKEYS`, `EXL3_QATTN_PF_SPLITS`, `EXL3_QATTN_PF_MODE` (1 int8 q, 2 f16-acc PV).
+- The correctness reference was regenerated with the qattn prefill path (old one in `results/reference/pre08/`).

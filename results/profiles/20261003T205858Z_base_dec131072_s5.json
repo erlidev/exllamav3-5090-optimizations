@@ -1,0 +1,404 @@
+{
+ "kind": "profile",
+ "timestamp": "20261003T205858Z",
+ "tag": "base_dec131072_s5",
+ "mode": "decode",
+ "context": 131072,
+ "seqlen": 5,
+ "steps": 32,
+ "env": {
+  "git": {
+   "commit": "0d91915dd8d1e5f6ddbbd5abf0ccf4395bcfe51e",
+   "dirty_files": 1,
+   "diff_hash": "6a719fd7d80c26e2",
+   "synced_at": "2026-10-03T20:58:31Z",
+   "source": "sync.sh"
+  },
+  "exllamav3_source_hash": "c8b150131bd6c666",
+  "hostname": "d995022e7502",
+  "env": {
+   "EXL3OPT_INT8_POLICY_EFFECTIVE": "none",
+   "EXLLAMAV3_TUNE_CACHE": "/cache/exllamav3-autotune",
+   "MAX_JOBS": "12",
+   "PYTHONPATH": "/workspace/exllamav3:/workspace",
+   "PYTORCH_CUDA_ALLOC_CONF": "backend:cudaMallocAsync",
+   "TORCH_CUDA_ARCH_LIST": "12.0",
+   "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions",
+   "TRITON_CACHE_DIR": "/cache/triton"
+  },
+  "prefill_int8": {
+   "env_on": true,
+   "override": null,
+   "fp16_patterns": [],
+   "wcache_budget_gb": 0.0,
+   "wcache_used_gb": {},
+   "active_on_device0": true,
+   "policy": "none",
+   "policy_file": null
+  },
+  "versions": {
+   "python": "3.12.3",
+   "torch": "2.11.0+cu130",
+   "torch_cuda": "13.0",
+   "nvcc": [
+    "Build cuda_13.2.r13.2/compiler.37434383_0"
+   ],
+   "triton": "3.6.0",
+   "fla": "0.5.2",
+   "flash_attn": null,
+   "tokenizers": "0.23.2",
+   "numpy": "2.5.3",
+   "exllamav3": "1.5.3",
+   "device": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "cc": "12.0",
+    "sms": 170,
+    "mem_gb": 31.36
+   }
+  }
+ },
+ "gpu": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P1",
+  "clocks.sm": "2782",
+  "clocks.mem": "14301",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "87.83",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "47",
+  "fan.speed": "43",
+  "memory.used": "21744",
+  "memory.total": "32607",
+  "utilization.gpu": "0",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000000",
+  "compute_apps": [
+   "181682, python, 21734 MiB"
+  ]
+ },
+ "model": {
+  "model_dir": "/models/Swift-1.5-Qwen3.8-27B-exl3-SC-4.50bpw",
+  "cache_size": 135168,
+  "cache_quant": "8,8",
+  "chunk_size": 2048,
+  "mtp": true,
+  "num_draft_tokens": 4,
+  "recurrent_slots": 1,
+  "bpw_layer": 4.515,
+  "bpw_head": 5.003,
+  "vram_gb_weights": 13.541,
+  "vram_gb_allocated": 19.551,
+  "load_time_s": 3.32,
+  "warmup_time_s": 0.82,
+  "malloc_backend": "cudaMallocAsync"
+ },
+ "analysis": {
+  "tokens": 160,
+  "steps": 32,
+  "wall_ms": 984.5438859863282,
+  "wall_ms_per_token": 6.153399287414551,
+  "tok_s_under_profiler": 162.51180092364297,
+  "gpu_busy_ms": 951.9036333007813,
+  "gpu_busy_frac": 0.9668473359591813,
+  "gpu_idle_ms_per_token": 0.20400157928466797,
+  "kernel_time_ms_per_token": 5.949095374298095,
+  "kernels_per_token": 190.8,
+  "kernels_per_step": 954.0,
+  "distinct_kernels": 28,
+  "launch_api_calls_per_step": 324.0,
+  "graph_launches_per_step": 128.0,
+  "lead_in_us": 295.739013671875,
+  "gap_count_by_size": {
+   "<5us": 29357,
+   "5-20us": 175,
+   "20-100us": 63,
+   ">=100us": 37
+  },
+  "gap_ms_by_size_per_step": {
+   "<5us": 0.6916835823059082,
+   "5-20us": 0.05548203086853027,
+   "20-100us": 0.054906317710876465,
+   ">=100us": 0.20823296642303465
+  },
+  "cuda_runtime_per_step": {
+   "cudaMemcpyAsync": {
+    "calls": 3.0,
+    "us": 26173.3
+   },
+   "cudaGraphLaunch": {
+    "calls": 128.0,
+    "us": 725.3
+   },
+   "cudaStreamSynchronize": {
+    "calls": 3.0,
+    "us": 531.5
+   },
+   "cudaLaunchKernel": {
+    "calls": 195.0,
+    "us": 430.7
+   },
+   "cudaFreeAsync": {
+    "calls": 264.0,
+    "us": 111.6
+   },
+   "cudaMallocAsync": {
+    "calls": 264.0,
+    "us": 103.1
+   },
+   "cudaGraphExecKernelNodeSetParams": {
+    "calls": 41.71875,
+    "us": 56.5
+   },
+   "cudaPeekAtLastError": {
+    "calls": 131.0,
+    "us": 4.3
+   },
+   "cudaMemsetAsync": {
+    "calls": 1.0,
+    "us": 4.2
+   },
+   "cudaLaunchCooperativeKernel": {
+    "calls": 1.0,
+    "us": 3.5
+   },
+   "cudaPointerGetAttributes": {
+    "calls": 2.0,
+    "us": 2.7
+   },
+   "cudaStreamIsCapturing": {
+    "calls": 3.0,
+    "us": 1.0
+   }
+  },
+  "top_kernels": [
+   {
+    "name": "_paged_attn_decode_split_kernel",
+    "total_ms": 459.563,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 897.58,
+    "pct": 48.28
+   },
+   {
+    "name": "void exl3_gemm_kernel<5, false, true, 2, 16, 32, 128, 4, 3>(__half const*, unsigned short const*, void*, in...",
+    "total_ms": 128.653,
+    "count": 3744,
+    "per_token": 23.4,
+    "avg_us": 34.36,
+    "pct": 13.52
+   },
+   {
+    "name": "void exl3_gemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const*, void*, i...",
+    "total_ms": 91.853,
+    "count": 2624,
+    "per_token": 16.4,
+    "avg_us": 35.0,
+    "pct": 9.65
+   },
+   {
+    "name": "void exl3_gemm_kernel<5, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const*, void*, i...",
+    "total_ms": 77.995,
+    "count": 1856,
+    "per_token": 11.6,
+    "avg_us": 42.02,
+    "pct": 8.19
+   },
+   {
+    "name": "void exl3_gemv_kernel<4, true, 2, 1, 0, false, false>(__half const*, unsigned short const*, void*, int, int...",
+    "total_ms": 30.682,
+    "count": 800,
+    "per_token": 5.0,
+    "avg_us": 38.35,
+    "pct": 3.22
+   },
+   {
+    "name": "void cuda_recurrent_gated_delta_rule_kernel_128<true, 4, false>(__nv_bfloat16 const*, float const*, __nv_bf...",
+    "total_ms": 28.434,
+    "count": 1536,
+    "per_token": 9.6,
+    "avg_us": 18.51,
+    "pct": 2.99
+   },
+   {
+    "name": "void exl3_mgemm_kernel<4, false, true, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, ...",
+    "total_ms": 26.451,
+    "count": 672,
+    "per_token": 4.2,
+    "avg_us": 39.36,
+    "pct": 2.78
+   },
+   {
+    "name": "void exl3_gemm_kernel<4, false, true, 2, 16, 32, 128, 4, 3>(__half const*, unsigned short const*, void*, in...",
+    "total_ms": 17.954,
+    "count": 704,
+    "per_token": 4.4,
+    "avg_us": 25.5,
+    "pct": 1.89
+   },
+   {
+    "name": "void exl3_gemm_kernel<5, false, false, 2, 16, 16, 512, 4, 3>(__half const*, unsigned short const*, void*, i...",
+    "total_ms": 16.481,
+    "count": 32,
+    "per_token": 0.2,
+    "avg_us": 515.03,
+    "pct": 1.73
+   },
+   {
+    "name": "gdn_ba_gemv_kernel(__half const*, __half const*, __half const*, float*, int, int)",
+    "total_ms": 9.849,
+    "count": 1536,
+    "per_token": 9.6,
+    "avg_us": 6.41,
+    "pct": 1.03
+   },
+   {
+    "name": "void exl3_mgemm_kernel<6, false, false, 2, 16, 32, 128, 4, 3>(__half const*, unsigned short const**, void*,...",
+    "total_ms": 9.786,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 19.11,
+    "pct": 1.03
+   },
+   {
+    "name": "void exl3_gemm_kernel<5, false, true, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const*, void*, in...",
+    "total_ms": 8.384,
+    "count": 256,
+    "per_token": 1.6,
+    "avg_us": 32.75,
+    "pct": 0.88
+   },
+   {
+    "name": "void exl3_mgemm_kernel<5, false, true, 2, 16, 16, 512, 4, 3>(__half const*, unsigned short const**, void*, ...",
+    "total_ms": 7.182,
+    "count": 160,
+    "per_token": 1.0,
+    "avg_us": 44.89,
+    "pct": 0.75
+   },
+   {
+    "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, f...",
+    "total_ms": 6.456,
+    "count": 2048,
+    "per_token": 12.8,
+    "avg_us": 3.15,
+    "pct": 0.68
+   },
+   {
+    "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, f...",
+    "total_ms": 6.191,
+    "count": 2080,
+    "per_token": 13.0,
+    "avg_us": 2.98,
+    "pct": 0.65
+   },
+   {
+    "name": "void conv1d_update_kernel<true, true>(__nv_bfloat16 const*, __nv_bfloat16*, int const*, __nv_bfloat16 const...",
+    "total_ms": 5.58,
+    "count": 1536,
+    "per_token": 9.6,
+    "avg_us": 3.63,
+    "pct": 0.59
+   },
+   {
+    "name": "void exl3_gemm_kernel<3, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const*, void*, i...",
+    "total_ms": 4.572,
+    "count": 128,
+    "per_token": 0.8,
+    "avg_us": 35.72,
+    "pct": 0.48
+   },
+   {
+    "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<float>, std::array<char*, 3ul...",
+    "total_ms": 3.076,
+    "count": 2048,
+    "per_token": 12.8,
+    "avg_us": 1.5,
+    "pct": 0.32
+   },
+   {
+    "name": "void gated_rms_norm_kernel<32, __half, __nv_bfloat16, float>(__nv_bfloat16 const*, __nv_bfloat16 const*, __...",
+    "total_ms": 2.578,
+    "count": 1536,
+    "per_token": 9.6,
+    "avg_us": 1.68,
+    "pct": 0.27
+   },
+   {
+    "name": "void gated_delta_net_fused_op_3_kernel<__nv_bfloat16>(float const*, float const*, __nv_bfloat16 const*, __n...",
+    "total_ms": 2.207,
+    "count": 1536,
+    "per_token": 9.6,
+    "avg_us": 1.44,
+    "pct": 0.23
+   },
+   {
+    "name": "_paged_attn_decode_combine_kernel",
+    "total_ms": 2.133,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 4.17,
+    "pct": 0.22
+   },
+   {
+    "name": "void act_mul_kernel_h<0>(__half const*, __half const*, __half*, float, unsigned long)",
+    "total_ms": 1.8,
+    "count": 2048,
+    "per_token": 12.8,
+    "avg_us": 0.88,
+    "pct": 0.19
+   },
+   {
+    "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int,...",
+    "total_ms": 1.48,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 2.89,
+    "pct": 0.16
+   },
+   {
+    "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __...",
+    "total_ms": 1.029,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 2.01,
+    "pct": 0.11
+   },
+   {
+    "name": "mul_sigmoid_kernel_h(__half*, __half const*, unsigned long)",
+    "total_ms": 0.544,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 1.06,
+    "pct": 0.06
+   },
+   {
+    "name": "deinterleave_qg_kernel(uint4 const*, uint4*, uint4*, int, unsigned long)",
+    "total_ms": 0.537,
+    "count": 512,
+    "per_token": 3.2,
+    "avg_us": 1.05,
+    "pct": 0.06
+   },
+   {
+    "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsign...",
+    "total_ms": 0.203,
+    "count": 32,
+    "per_token": 0.2,
+    "avg_us": 6.36,
+    "pct": 0.02
+   },
+   {
+    "name": "batched_conv_rewind_kernel(ConvRewindJobBatch)",
+    "total_ms": 0.201,
+    "count": 32,
+    "per_token": 0.2,
+    "avg_us": 6.29,
+    "pct": 0.02
+   }
+  ],
+  "tok_s_unprofiled": 164.9855917024069
+ }
+}

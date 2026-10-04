@@ -265,3 +265,44 @@ noise), verdict (kept / reverted / neutral), commit.
 - nsys 8k (`results/profiles/*_int8fu_categories.json`): total 1,304.7 → 1,261.5 ms; reconstruct 176.6 → 136.3.
 - Top next idea (needs user input): layer-major multi-chunk prefill (bit-identical to chunk 2048, reconstruct once
   per G chunks; est. +5% at G = 2, +7–8% at G = 4; lengthens one generator iteration like chunk 4096).
+
+## 2026-10-03 — attention profile vs context (08 §1)
+- Prefill (one 2048 chunk at past 0/32k/64k/128k, `results/profiles/*_base_pf*`): attention share 8.8 / 45 / 61 / 76%;
+  Triton `_paged_attn_prefill_kernel` 1.53 / 12.8 / 24.2 / 49.0 ms per layer (34 / 133 / 139 / 136 TFLOPS, fp32-acc
+  HMMA = half rate), plus the fp16 staging dequant of the whole window (0.03-0.6 ms per layer, ~0.5 GB transient at 128k).
+- Decode (BC graph, Triton split kernel on the packed cache, no fp16 copy): S=1 0.36 / 0.82 / 0.93 TB/s at 4k / 32k /
+  128k plus a 10 µs combine; S=5 0.19-0.32 TB/s (K/V re-read 3x: 16 rows per program = 2 heads x 8 positions).
+  Attention 26% (S=1) / 49% (S=5) of the step at 128k.
+- bench/profile.py: S>1 decode profiles now load the MTP history buffers (they crashed before).
+
+## 2026-10-03 — qattn decode: CUDA flash-decoding from the 8-bit cache (KEPT, c1d211d) — see 08 §2
+- Hypothesis: a split kernel that shares K/V across all G x q_len rows and fills the GPU from the live length reaches
+  ~1.6 TB/s: decode +10-15% at 128k, S=5 ~3x faster at depth.
+- Built: keys on M / rows on N; QK^T u8 x s8 IMMA on raw bytes with q as 16-bit fixed point (hi/lo int8, exact int32);
+  PV f16 MMA with register-built V^T fragments; split ranges from device seqlens; merge kernel with fp32 H32.
+- Config sweep (bench.qattn_test, 16 layers of cache): S=1 best = 2 key-group warps, 2 stages, 2 CTAs/SM (171.7 µs at
+  128k = 1.66 TB/s); 3-4 stages at 1 CTA/SM 20% slower; more CTAs (510/680) no better. S=5 best = 1 warp per 8-row
+  block, 16-key stages x 3 (180 µs = 1.58 TB/s; Triton 898 µs). Min keys per split 128 (256 starved 4k).
+- Numerics: in-model decode KL vs Triton 2.35e-3 looked alarming; established the harness noise floor: an exact fp32
+  reference kernel (EXL3_QATTN_DEC_REF) is 2.47e-3 / 3.79e-4 (decode / verify) from Triton and 2.84e-3 / 3.26e-4 from
+  qattn, and a pure split-count change of qattn gives 2.7-3.1e-3 / 2.7-3.2e-4 -> noise level. Kernel-level error vs
+  exact fp32 is 2.5-3.5x lower than Triton's. bench correctness gained --ref-dir for such studies.
+- Full suite: decode +1.1 / +2.5 / +5.7 / +9.1 / +15.0% at 0 / 4k / 32k / 64k / 128k, S=5 +2.2 / +16.8 / +58.6% at
+  4k / 32k / 128k, MTP e2e +2.6%, plain e2e +2.2%, bs4/bs8 @4k +2.4 / +3.6%, outputs identical.
+
+## 2026-10-03 — qattn prefill: causal prefill from the 8-bit cache (KEPT, 5d507c6) — see 08 §3
+- Hypothesis: exact hi/lo IMMA QK^T (2x the fp32-acc HMMA rate) + fp32-acc PV, no staging copy -> attention ~1.3x
+  faster, ~+8-10% prefill at 128k.
+- Kernel (micro, vs Triton incl. staging): 2k ctx 396 vs 491 µs, 32k 9.7 vs 11.8 ms, 128k 38.7 vs 48.5 ms (172 vs 137
+  TFLOPS); error vs exact 2-3x lower. In-model per layer/chunk 12.8 -> 10.6 ms (32k), 49.0 -> 38.3 ms (128k).
+- But the following INT8 GEMMs run 4-9% slower in the same profiles (power cap): ABAB -0.9 / -0.2 / +0.8% at 2k / 8k
+  / 32k (3 rounds), +4.3% at 128k (2 rounds, +4.3/+4.4); marginal chunk +4 / +12 / +20% at 32k / 64k / 128k. Kept
+  (long-context win, more accurate, -0.5 GB transient); default-on below 32k is a user decision.
+- REJECTED (speed-only, micro 32k): single-int8 q per row (-15% kernel, ~70x error; would need per-group scales + KL
+  study), f16-accumulate PV with per-16-key flush (+7% slower). Kept as EXL3_QATTN_PF_MODE toggles only.
+- Numerics: attention-only KL 2.6e-4 at 16k (top-1 1.0); correctness prefill KL 1.3e-4; int8-ab 3.23-3.66e-3 vs
+  3.01e-3 (Triton staging) / 3.45e-3 (Triton direct dequant) = same noise band, pass.
+- Correctness reference regenerated for the new default path (old: results/reference/pre08/); --strict PASS.
+- Full suite `results/20261004T020118Z_qattn_full.json` vs int8fu_full: prefill -7.9 / -2.2 / 0.0 / +1.1 / +3.8% at
+  2k..128k (single run, 2k is the cold first chunk; the ABAB numbers above are the reliable ones), decode/verify/MTP
+  as in the decode entry.
