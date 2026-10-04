@@ -71,6 +71,9 @@ def main(argv = None) -> int:
     n.add_argument("files", nargs = "+")
     n.add_argument("--factor", type = float, default = 1.0)
 
+    from .spec import add_args as spec_args
+    spec_args(sub)
+
     args = p.parse_args(argv)
 
     if args.cmd == "run":
@@ -85,6 +88,13 @@ def main(argv = None) -> int:
     if args.cmd == "kernels":
         from .kernels import main as kmain
         return kmain(args)
+    if args.cmd == "spec":
+        from .spec import main as smain
+        return smain(args)
+    if args.cmd == "spec-table":
+        from .spec import table
+        print(table(args.files))
+        return 0
     if args.cmd == "compare":
         from . import report
         a, b = report.load_result(args.a), report.load_result(args.b)

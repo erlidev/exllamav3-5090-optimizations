@@ -1,0 +1,137 @@
+{
+ "_comment": "Speculative-decoding e2e prompt set (bench spec): the 3 quick-suite prompts (code, prose, reasoning) plus 9 more covering code writing/refactoring (input copying), math and logic with thinking enabled, summarization of a bundled workload excerpt, explanation, planning, structured JSON and translation. Deterministic (greedy).",
+ "prompts": [
+  {
+   "name": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "Given the following conversation, relevant context, and a follow up question, reply with an answer to the current question the user is asking. Return only your response to the question given the above information following the users instructions as needed."
+    },
+    {
+     "role": "user",
+     "content": "Write a Python script that draws a picture of a cute kitten using matplotlib."
+    }
+   ]
+  },
+  {
+   "name": "prose",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "Given the following conversation, relevant context, and a follow up question, reply with an answer to the current question the user is asking. Return only your response to the question given the above information following the users instructions as needed."
+    },
+    {
+     "role": "user",
+     "content": "Write a story about a cat that goes on an adventure."
+    }
+   ]
+  },
+  {
+   "name": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A train leaves city A at 09:00 travelling at 80 km/h towards city B, 360 km away. A second train leaves city B at 10:00 travelling at 100 km/h towards city A. At what time do they meet, and how far from city A? Show your reasoning step by step."
+    }
+   ]
+  },
+  {
+   "name": "code_lru",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "Given the following conversation, relevant context, and a follow up question, reply with an answer to the current question the user is asking. Return only your response to the question given the above information following the users instructions as needed."
+    },
+    {
+     "role": "user",
+     "content": "Implement an LRU cache class in Python with O(1) get and put, using only the standard library. Include type hints, docstrings, and a few unittest test cases."
+    }
+   ]
+  },
+  {
+   "name": "code_refactor",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Rewrite the following JavaScript function in modern TypeScript using async/await and Promise.all, preserving the behaviour (including returning the first error). Then briefly explain the changes.\n\n```js\nfunction loadUsers(ids, cb) {\n  var results = [];\n  var pending = ids.length;\n  ids.forEach(function (id) {\n    fetchUser(id, function (err, user) {\n      if (err) { return cb(err); }\n      results.push(user);\n      pending -= 1;\n      if (pending === 0) { cb(null, results); }\n    });\n  });\n}\n```"
+    }
+   ]
+  },
+  {
+   "name": "math_proof",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Prove that the sum of the first n odd positive integers equals n^2, first by induction and then with a geometric argument."
+    }
+   ]
+  },
+  {
+   "name": "summarize",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Summarize the following passage in five bullet points, then name the speakers.\n\n“Certainly not, at first; but they are very pleasing women when you\nconverse with them. Miss Bingley is to live with her brother, and keep\nhis house; and I am much mistaken if we shall not find a very charming\nneighbour in her.”\n\nElizabeth listened in silence, but was not convinced: their behaviour at\nthe assembly had not been calculated to please in general; and with more\nquickness of observation and less pliancy of temper than her sister, and\nwith a judgment, too, unassailed by any attention to herself, she was\nvery little disposed to approve them. They were, in fact, very fine\nladies; not deficient in good-humour when they were pleased, nor in the\npower of being agreeable where they chose it; but proud and conceited.\nThey were rather handsome; had been educated in one of the first private\nseminaries in town; had a fortune of twenty thousand pounds; were in the\nhabit of spending more than they ought, and of associating with people\nof rank; and were, therefore, in every respect entitled to think well of\nthemselves and meanly of others. They were of a respectable family in\nthe north of England; a circumstance more deeply impressed on their\nmemories than that their brother’s fortune and their own had been\nacquired by trade.\n\nMr. Bingley inherited property to the amount of nearly a hundred\nthousand pounds from his father, who had intended to purchase an estate,\nbut did not live to do it. Mr. Bingley intended it likewise, and\nsometimes made choice of his county; but, as he was now provided with a\ngood house and the liberty of a manor, it was doubtful to many of those\nwho best knew the easiness of his temper, whether he might not spend the\nremainder of his days at Netherfield, and leave the next generation to\npurchase.\n\nHis sisters were very anxious for his having an estate of his own; but\nthough he was now established only as a tenant, Miss Bingley was by no\nmeans unwilling to preside at his table; nor was Mrs. Hurst, who had\nmarried a man of more fashion than fortune, less disposed to consider\nhis house as her home when it suited her. Mr. Bingley had not been of\nage two years when he was tempted, by an accidental recommendation, to\nlook at Netherfield House. He did look at it, and into it, for half an\nhour; was pleased with the situation and the principal rooms, satisfied\nwith what the owner said in its praise, and took it immediately.\n\nBetween him and Darcy there was a very steady friendship, in spite of a\ngreat opposition of character. Bingley was endeared to Darcy by the\neasiness, openness, and ductility of his temper, though no disposition\ncould offer a greater contrast to his own, and though with his own he\nnever appeared dissatisfied. On the strength of Darcy’s regard, Bingley\nhad the firmest reliance, and of his judgment the highest opinion. In\nunderstanding, Darcy was the superior. Bingley was by no means\ndeficient; but Darcy was clever. He was at the same time haughty,\nreserved, and fastidious; and his manners, though well bred, were not\ninviting. In that respect his friend had greatly the advantage. Bingley\nwas sure of being liked wherever he appeared; Darcy was continually\ngiving offence."
+    }
+   ]
+  },
+  {
+   "name": "explain_tcp",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain how TCP congestion control works (slow start, congestion avoidance, fast retransmit, fast recovery) to a software engineer who knows basic networking. Use headings."
+    }
+   ]
+  },
+  {
+   "name": "travel_plan",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "I'm visiting Kyoto for three days in early November. Plan a day-by-day itinerary with morning/afternoon/evening suggestions, travel tips between sites, and a rough budget in yen."
+    }
+   ]
+  },
+  {
+   "name": "json_data",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Generate a JSON array of 12 fictional employees. Each object must have the fields id (integer), name, department, title, start_date (YYYY-MM-DD), salary (integer, EUR), and skills (array of strings). Output only the JSON."
+    }
+   ]
+  },
+  {
+   "name": "translate",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Translate the following paragraph into German, then into French. Keep the tone formal.\n\nThe committee met on Tuesday to review the proposed budget for the coming year. After a long discussion, the members agreed to increase funding for public libraries and to postpone the renovation of the town hall until the spring. Several residents spoke during the public comment period, most of them in favour of extending the opening hours of the swimming pool during the summer months."
+    }
+   ]
+  },
+  {
+   "name": "logic_puzzle",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Five people (Ada, Ben, Cleo, Dev, Eva) sit in a row of five chairs. Ada is not at either end. Ben sits immediately to the right of Cleo. Dev sits at one of the ends. Eva is not next to Dev. Find all valid seatings and explain your reasoning."
+    }
+   ]
+  }
+ ]
+}

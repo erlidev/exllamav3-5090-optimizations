@@ -198,3 +198,38 @@ setting (`env.prefill_int8`: on/off on device 0, FP16 keep-list); `prefill_ab` l
 - Toggles: `EXL3_QATTN_DECODE=0`, `EXL3_QATTN_PREFILL=0` (back to Triton); experiments: `EXL3_QATTN_DEC_CFG=kg,t,nst`,
   `EXL3_QATTN_DEC_CTAS`, `EXL3_QATTN_DEC_MINKEYS`, `EXL3_QATTN_PF_SPLITS`, `EXL3_QATTN_PF_MODE` (1 int8 q, 2 f16-acc PV).
 - The correctness reference was regenerated with the qattn prefill path (old one in `results/reference/pre08/`).
+
+## Speculative decoding: `bench spec` (11-dflash2-phaseA)
+`python -m bench spec --draft none|mtp|<draft dir> [--ndt 4,5,7,dyn7] [--ref results/spec/<plain>.json]` measures one
+draft per process at the **production cache** (153,600 tokens, 8-bit K/V, chunk 2048, 1 recurrent slot; `--cache-size`
+to change). Results go to `results/spec/<ts>_<tag>.json`; `python -m bench spec-table results/spec/*.json` prints the
+summary tables (runs locally). `bench/spec_sweep.sh` is the Phase A sweep (plain, MTP 3-6, DFlash2 bf16/8/6/5/4 bpw x
+4/5/6/7/dyn7).
+- **Loading**: through `model_init.init` exactly like `bench.model.load` (`--mtp` or `-dm <dir>`, `-ndt max(--ndt)`).
+  The draft cache is a full-size 8-bit cache as model_init/TabbyAPI create it (the generator requires equal sizes).
+- **Prompts**: `bench/data/spec_prompts.json`, 12 chat prompts (the 3 quick-suite prompts + code writing/refactoring,
+  math/logic with thinking, summarization of a workload excerpt, explanation, planning, JSON, translation).
+  `--tokens` (default 256, sweep 512) new tokens each, no stop conditions, greedy, fresh Generator per generation.
+- **Metrics per draft length** (`--ndt`, `dynN` = `dynamic_draft_tokens` with ceiling N; its confidence calibrator is
+  carried across our per-generation Generators the way a long-lived server keeps it):
+  `spec_e2e_tok_s[<ndt>]` = 12 x tokens / summed wall time incl. TTFT, median over `--reps` (min/max kept);
+  from `record_draft_stats` (exact per verify round): **tau** = mean tokens per verify round (accepted + 1),
+  **acceptance** = accepted / drafted, `p_accept_ge[k]`, mean window. Acceptance comes from rep 0 (greedy is
+  reproducible across reps; `reproducible_across_reps` records it). Spread: per-prompt tau, its range and the standard
+  error of the prompt mean (`tau_prompt_sem`); differences in tau below ~2 sem are noise.
+- **VRAM accounting** (`vram` in the result, bytes): each `Model.load` is wrapped to record its allocation delta
+  (draft is loaded first, as model_init does). `draft_weights` = draft load delta - draft KV tensors;
+  `draft_cache_kv` (+ `draft_cache_bytes_per_token`); `target_weights`, `target_cache_kv`, `target_recurrent_states`;
+  `recurrent_history_bytes[h]` = the target's GDN state slots for history depth h (speculative decoding on this
+  recurrent target needs h >= draft length: ~145 MiB per step per slot); `mem_after_warmup` / `mem_after_sweep`
+  (torch allocated / reserved, device used = total - free incl. CUDA context).
+- **Context sweep** (`--contexts 0,8192,32768,131072`, draft length `--ctx-ndt`): one generation of `--ctx-tokens`
+  after a workload excerpt of that length + "Summarize"; reports peak torch allocated / reserved over the job
+  (prefill + decode; `reset_peak_memory_stats` before each), memory after, decode tok/s and tau at that depth.
+- **Losslessness**: a `--draft none` run stores the plain greedy tokens + top-2 probabilities per position; later runs
+  with `--ref` report per prompt whether the speculative output is identical, the first divergence and the plain
+  top-2 gap there (a lossless decoder only diverges where the target's top-2 are near-tied and the verify-shape
+  numerics flip the argmax; MTP is the control).
+- The drafts live on the host in `/opt/models/exl3opt` (bf16 download + our EXL3 conversions), mounted at `/drafts`
+  (`EXL3OPT_DRAFTS` in `compose.komodo.yml`). Until the bench stack is redeployed with that mount, run in a sibling
+  container with the same image/volumes plus `/drafts` (label `exl3opt.role=drafts`, `EXL3OPT_ROLE=drafts scripts/dexec.sh`).
