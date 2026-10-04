@@ -1,0 +1,131 @@
+{
+ "kind": "correctness",
+ "timestamp": "20261004T123718Z",
+ "tag": "up154-vs-up153",
+ "status": "FAIL",
+ "fails": [
+  "decode: mean KL 2.56e-03 > 0.002",
+  "decode: PPL delta +1.106%"
+ ],
+ "strict": false,
+ "segments": {
+  "prefill": {
+   "positions": 2048,
+   "bit_exact": true,
+   "top1_agreement": 1.0,
+   "mean_kl": 0.0,
+   "max_kl": 0.0,
+   "max_abs_logit_diff_top64": 0.0,
+   "ppl": 3.178223016712843,
+   "ppl_ref": 3.1782233955865737,
+   "ppl_rel_delta": -1.1920928244535389e-07
+  },
+  "decode": {
+   "positions": 128,
+   "bit_exact": false,
+   "top1_agreement": 1.0,
+   "mean_kl": 0.002557602245360613,
+   "max_kl": 0.029591836035251617,
+   "max_abs_logit_diff_top64": 0.875,
+   "ppl": 2.7317069808758747,
+   "ppl_ref": 2.7018343625383054,
+   "ppl_rel_delta": 0.011056421056657495
+  },
+  "verify": {
+   "positions": 160,
+   "bit_exact": false,
+   "top1_agreement": 1.0,
+   "mean_kl": 0.00039664149517193437,
+   "max_kl": 0.007898000068962574,
+   "max_abs_logit_diff_top64": 0.4375,
+   "ppl": 2.6699344873225095,
+   "ppl_ref": 2.6718099799245825,
+   "ppl_rel_delta": -0.0007019558337475473
+  }
+ },
+ "generation": {
+  "mtp:code": {
+   "identical": true,
+   "matching_prefix": 128,
+   "of": 128,
+   "hash": "2ad3958f73ad192a"
+  },
+  "mtp:prose": {
+   "identical": true,
+   "matching_prefix": 128,
+   "of": 128,
+   "hash": "d550dfeae753e8d1"
+  },
+  "plain:code": {
+   "identical": true,
+   "matching_prefix": 128,
+   "of": 128,
+   "hash": "2ad3958f73ad192a"
+  }
+ },
+ "thresholds": {
+  "top1_min": 0.97,
+  "mean_kl_max": 0.002,
+  "ppl_rel_max": 0.005
+ },
+ "env": {
+  "git": {
+   "commit": "58c37e0e9e71b015c30b71dcd8507ed42af8c96e",
+   "dirty_files": 0,
+   "diff_hash": "e3b0c44298fc1c14",
+   "synced_at": "2026-10-04T12:02:52Z",
+   "source": "sync.sh"
+  },
+  "exllamav3_source_hash": "62c1c21fe3400e20",
+  "hostname": "d995022e7502",
+  "env": {
+   "EXL3OPT_INT8_POLICY_EFFECTIVE": "none",
+   "EXLLAMAV3_TUNE_CACHE": "/workspace/results/scratch/r154/tuneA.bin",
+   "MAX_JOBS": "12",
+   "PYTHONPATH": "/workspace/results/scratch/up154:/workspace",
+   "PYTORCH_CUDA_ALLOC_CONF": "backend:cudaMallocAsync",
+   "TORCH_CUDA_ARCH_LIST": "12.0",
+   "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions_up154",
+   "TRITON_CACHE_DIR": "/cache/triton"
+  },
+  "prefill_int8": {
+   "error": "cannot import name 'exl3_int8' from 'exllamav3.modules.quant' (/workspace/results/scratch/up154/exllamav3/modules/quant/__init__.py)"
+  },
+  "versions": {
+   "python": "3.12.3",
+   "torch": "2.11.0+cu130",
+   "torch_cuda": "13.0",
+   "nvcc": [
+    "Build cuda_13.2.r13.2/compiler.37434383_0"
+   ],
+   "triton": "3.6.0",
+   "fla": "0.5.2",
+   "flash_attn": null,
+   "tokenizers": "0.23.2",
+   "numpy": "2.5.3",
+   "exllamav3": "1.5.4",
+   "device": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "cc": "12.0",
+    "sms": 170,
+    "mem_gb": 31.36
+   }
+  }
+ },
+ "model": {
+  "model_dir": "/models/Swift-1.5-Qwen3.8-27B-exl3-SC-4.50bpw",
+  "cache_size": 8192,
+  "cache_quant": "8,8",
+  "chunk_size": 2048,
+  "mtp": true,
+  "num_draft_tokens": 4,
+  "recurrent_slots": 1,
+  "bpw_layer": 4.515,
+  "bpw_head": 5.003,
+  "vram_gb_weights": 13.541,
+  "vram_gb_allocated": 15.176,
+  "load_time_s": 3.21,
+  "warmup_time_s": 1.34,
+  "malloc_backend": "cudaMallocAsync"
+ }
+}
