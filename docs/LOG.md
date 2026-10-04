@@ -322,3 +322,19 @@ noise), verdict (kept / reverted / neutral), commit.
 - Quick `results/20261004T124031Z_rebase154.json`: decode/verify/MTP e2e unchanged vs pre-rebase (76.36 / 72.33 @32k,
   S5@32k 59.69, MTP e2e 155.3; outputs + acceptance identical to baseline_int8); prefill 6,854 / 6,533 / 5,512 (single
   cold run, treat as neutral); MTP TTFT reasoning 100.9 -> 67.7 ms (-33%, upstream multi-row tiles), code/prose -3%.
+
+## 2026-10-04 — DFlash2 Phase A: draft quants, draft length, VRAM vs MTP (MEASUREMENT) — see 11
+- Draft z-lab/Qwen3.8-27B-DFlash2 (public, 50307d4) -> /opt/models/exl3opt; EXL3 4/5/6/8 bpw via our convert.py
+  (uncalibrated, ~1 min each). Runs in sibling container `exl3opt-drafts` (+ /drafts mount; compose now declares it).
+- New `bench spec` (12 prompts x 512 greedy tokens, production 153,600-token 8-bit cache, per-round draft stats, VRAM
+  accounting incl. the target's recurrent history, context sweep, losslessness vs plain greedy top-2).
+- Short-context e2e (plain 75.1): MTP 3/4/5/6 = 157.1 / 162.9 / 164.2 / 162.7 (tau 2.99-3.65); DFlash2 ndt7 bf16 /
+  8 / 6 / 5 / 4 bpw = 178.9 / 182.5 / 183.3 / 184.1 / 184.3 (tau 3.83 / 3.74 / 3.72 / 3.74 / 3.70). ndt 7 > 6 > 5 > 4
+  for every quant; dyn7 never better. Repeats within 0.6%.
+- Quant vs bf16 tau (paired, ndt7): 8/6/5 bpw -1.6/-2.1/-2.0% (indistinguishable), 4 bpw -3.0% (-1% vs 5 bpw).
+- VRAM draft-side at rest (vs plain 19.11 GiB): MTP4 +1.09; DFlash2 5bpw/7 +3.89 (W 1.35 + stock KV 1.56 + recurrent
+  history 0.99 vs 0.57 at ndt4: ~145 MiB per draft step). Flat from 0 to 128k context (all preallocated). bf16 fits
+  (26.8 GiB device used @128k).
+- Long context (2-4 prompts): DFlash2 5bpw/7 vs MTP4 139.9/141.5 @8k, 126.2/134.1 @32k, 115.3/119.1 @128k -> no gain.
+- Lossless: all divergences (DFlash2 and MTP control) at plain's 2nd choice, top-2 gap <= 0.043, same positions.
+- Recommendation: 5.0 bpw, static ndt 7 (+13% short-context e2e vs MTP4); Phase B ring would bring the cost to ~+2.4 GiB.
