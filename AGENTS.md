@@ -13,7 +13,7 @@ draft 4) — but optimizations must not be special-cased to it.
 - `scripts/` — `remote.sh` (ssh), `sync.sh` (push working tree to server), `dexec.sh` (run in container).
 - `docs/research/` — research notes, one file per investigation (`NN-topic.md`).
 - `docs/LOG.md` — append-only experiment log (every experiment, including failed/neutral ones).
-- `results/` — benchmark JSON (committed). Baseline: `results/baseline.json`.
+- `results/` — benchmark JSON (committed). Current baseline: `results/baseline_int8.json` (see `docs/HANDOFF.md`).
 
 ## Server / workflow
 - Server: `ubuntu-5090` (Ubuntu, RTX 5090, power limit 475 W, 60 GB RAM, 16 cores). Docker is
