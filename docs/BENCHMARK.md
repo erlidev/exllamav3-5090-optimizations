@@ -246,3 +246,16 @@ host syncs, kernel categories) and `attrib` (plus ranges around every module for
 Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd` (verify forward), `v.sample`, `v.rewind`,
 `d.fixup` (MTP draft-KV prefill of accepted tokens). Only instance / class attribute patches, exllamav3 untouched.
 `--draft none` profiles plain M=1 decode rounds the same way. Output: `results/profiles/<ts>_<tag>.json`.
+
+## Small-M verify GEMV tools (14-verify-smallm-gemv)
+- `python -m bench.fwd_ab [--seqlens 1,5] [--depths 0,32768] [--ndt 4]`: forward-level decode (S=1) / verify (S>1, recurrent
+  history + rewind) passes per second, one `FWD` JSON line; `bash bench/fwd_ab.sh OUT "ARGS" ROUNDS "envA" "envB"` alternates
+  processes (env toggles are per process), `python -m bench.fwd_ab --summary OUT` prints medians + paired deltas (local).
+  `--ndt` sets the loaded draft length, i.e. the recurrent history depth (S <= ndt + 1).
+- `python -m bench.smallm_test [--m 3,...,8]`: small-M int8 GEMV on real layers: each row of an M-row call vs separate M=1
+  calls (exact when both use the same k-slicing), relative RMS vs the dequantized fp32 product, and M=1 outputs before/after
+  (the shared workspace's completion counters must stay clean). Set `EXL3_GEMV_SMALLM=8` to cover m = 7, 8.
+- `bash bench/smallm_e2e.sh` (detached): the 14 validation batch (fwd A/B, MTP 4/5/6 spec on/off vs the plain reference,
+  32k context sweep, mtp_profile, prefill spot check).
+- Toggles: `EXL3_GEMV_SMALLM=0` (m >= 3 back to the fp16 GEMM), `=N` (cap m <= N, 2..8; default 6 on sm_12x);
+  `EXL3_GEMM_PDL=0` (no PDL for the cooperative fp16 GEMM / MGEMM / QTIP GEMV kernels).

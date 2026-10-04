@@ -359,3 +359,37 @@ noise), verdict (kept / reverted / neutral), commit.
 - Ranked opportunities (13 §5): M<=8 int8 GEMV for verify (+8-13%), truncated-vocab draft head (up to +9% minus tau
   loss), state replay (+2.5-4%, -0.42/-0.56 GiB), draft-loop graphs (+1.5-3%), verify graph-boundary idle (+1.5-2.5%),
   batched greedy accept (+1-1.5%), fixup folded into draft step 0 (+1%), windowed draft attention (+3.5% @128k, -0.3 GiB).
+
+## 2026-10-04 — Small-M verify GEMV (13 §5 #1b + #1) — see 14
+- Hypothesis (13): the M=5 verify runs the fp16 GEMM / QTIP GEMV without PDL (+25-50% per layer over M=1, flat to
+  M=8); a weight-streaming int8 GEMV reading the weights once for all rows should save ~1.5-2 ms per round (+8-13%).
+  GPU idle (0%, 34-36 C) before every run; container exl3opt-drafts.
+- Step 0: PDL + pre-wait L2 weight prefetch in the cooperative fp16 GEMM / MGEMM / QTIP GEMV (`exl3_pdl.cuh`,
+  `EXL3_GEMM_PDL=0`): bit-exact, S=5 fwd +0.2% (paired 4 rounds, +0.1..+0.2), M=1 0.0%. Kept (also feeds the MGEMM
+  bundles that stay on the fp16 path). `results/ab/20261004_gemm-pdl_fwd.jsonl`.
+- Step 1 iterations (kernel microbench L2-cold, M=5 vs fp16 base):
+  - plain multi-row dp4a sq instances M=3..8: ALU-bound, wins only at M=3 (qkv 27.3 -> 23.1), M=5 +15..+40%,
+    M=8 up to +155%. Rejected.
+  - row products on the tensor cores (mma.m16n8k32 u8.s8, A = decoded mul1 words, B = activation splats; exact = dp4a
+    sums): unit loop flat in M (knock-out: no staging/no epilogue 18.0/18.5/19.3/18.9 us at M=1/3/5/8 for qkv), but
+    staging (~1.3 us/row) and the split-K combine (down K4 M=8 +21 us) scale with M; uint32 splats + static scale table
+    collapsed residency at M >= 6 (two waves; gate K3 M=6 66 us).
+  - int8 byte activations (+16 B row pad, bank-conflict free), union smem (row halves | epilogue tmp + scales),
+    batched-load Hadamard staging with folded max, warp-per-row combine (16 B loads), residency-consistent grid.
+  - register pin sweep: 64/80 regs spill inside the MMA loop (+20..+200%); 2 blocks/SM (128 regs) spill-free and best.
+  - `__noinline__` staging/epilogue: slower (ABI frames) and left completion counters non-zero after some launches
+    (smallm_test + counter check; sanitizer clean, not reproducible in isolation); inlined. Root cause not found.
+  - M=1-identical k-slicing (rows bit-identical to decode; verify KL 1.6e-3 vs 2.1e-3): +5..+25% kernel time on the
+    big layers, also with a decoupled launch grid. Rejected.
+- Final (`results/kernels/20261004T220429Z_smallm-v2.json` vs `..._172012Z_smallm-base.json`): M=5 -4..-19% on all
+  shapes (K5 gate -1%), lm_head M=5 -3.5%; M=3..6 win everywhere (K5 gate M=6 +3%); M=8 mixed (-7..+9%) -> default
+  cap m <= 6 on cc 12.x (`EXL3_GEMV_SMALLM=0` off, `=N` cap). M<=2 instances unchanged (regs 47/48/61/63/64).
+- Correctness: prefill/decode bit-exact; `EXL3_GEMV_SMALLM=0` strict PASS. Verify segment top-1 0.9938, KL 2.13e-3,
+  PPL +0.85% vs stored (fp16-verify) reference (int8 decode vs fp16 on the same harness: top-1 0.992, KL 1.5e-3).
+  `bench.smallm_test`: rel RMS vs fp32 0.70-0.85% at all M, rows with M=1 slicing exact, counters clean.
+- e2e (same build, toggled; `bench/smallm_e2e.sh`): MTP4 161.2 -> 170.7 (+5.9%), MTP5 162.6 -> 170.0 (+4.6%), MTP6
+  161.3 -> 161.7 (cap; m<=8: 159.6); spreads <= 0.1%; tau unchanged (3.291). Lossless: all divergences at plain's 2nd
+  choice, top-2 gap <= 0.053 (off: <= 0.043). 32k MTP4 132.4 -> 138.3 (+4.4%, 2 repeats identical). fwd S=5 +7.4% /
+  +6.9% @32k, S=6 +5.2%, S=1 0.0%. Round wall 19.70 -> 18.56 ms (ctx 0), 20.79 -> 19.65 (32k); verify busy 15.74 ->
+  14.60 ms (+2.0 over M=1, was +3.15). Prefill 2k/8k 0.0%. Results `results/spec/20261004T22*_smallm-*.json`,
+  `results/profiles/20261004T2226*_smallm-prof-*.json`, `results/ab/20261004_smallm_*`.
