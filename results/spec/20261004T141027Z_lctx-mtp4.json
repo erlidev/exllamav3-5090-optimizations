@@ -1,0 +1,270 @@
+{
+ "schema": 1,
+ "kind": "spec",
+ "tag": "lctx-mtp4",
+ "timestamp": "20261004T141027Z",
+ "argv": [
+  "spec",
+  "--draft",
+  "mtp",
+  "--ndt",
+  "4",
+  "--contexts",
+  "8192,32768,131072",
+  "--ctx-tokens",
+  "384",
+  "--ctx-prompts",
+  "4",
+  "--no-e2e",
+  "--tag",
+  "lctx-mtp4"
+ ],
+ "env": {
+  "git": {
+   "commit": "cdc30869dd5ca851db3880e83be8102a0fde4cb1",
+   "dirty_files": 1,
+   "diff_hash": "de150a623a909607",
+   "synced_at": "2026-10-04T13:58:47Z",
+   "source": "sync.sh"
+  },
+  "exllamav3_source_hash": "62c1c21fe3400e20",
+  "hostname": "3994bcfc49ba",
+  "env": {
+   "EXL3OPT_INT8_POLICY_EFFECTIVE": "none",
+   "EXLLAMAV3_TUNE_CACHE": "/cache/exllamav3-autotune",
+   "MAX_JOBS": "12",
+   "PYTHONPATH": "/workspace/exllamav3:/workspace",
+   "PYTORCH_CUDA_ALLOC_CONF": "backend:cudaMallocAsync",
+   "TORCH_CUDA_ARCH_LIST": "12.0",
+   "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions",
+   "TRITON_CACHE_DIR": "/cache/triton"
+  },
+  "prefill_int8": {
+   "env_on": true,
+   "override": null,
+   "fp16_patterns": [],
+   "wcache_budget_gb": 0.0,
+   "wcache_used_gb": {},
+   "active_on_device0": true,
+   "policy": "none",
+   "policy_file": null
+  },
+  "versions": {
+   "python": "3.12.3",
+   "torch": "2.11.0+cu130",
+   "torch_cuda": "13.0",
+   "nvcc": [
+    "Build cuda_13.2.r13.2/compiler.37434383_0"
+   ],
+   "triton": "3.6.0",
+   "fla": "0.5.2",
+   "flash_attn": null,
+   "tokenizers": "0.23.2",
+   "numpy": "2.5.3",
+   "exllamav3": "1.5.4",
+   "device": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "cc": "12.0",
+    "sms": 170,
+    "mem_gb": 31.36
+   }
+  }
+ },
+ "gpu_before": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P8",
+  "clocks.sm": "210",
+  "clocks.mem": "405",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "31.14",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "50",
+  "fan.speed": "44",
+  "memory.used": "4",
+  "memory.total": "32607",
+  "utilization.gpu": "0",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000001",
+  "compute_apps": []
+ },
+ "vram": {
+  "draft": "mtp",
+  "cache_size": 153600,
+  "max_history": 4,
+  "recurrent_history_bytes": {
+   "0": 154927104,
+   "1": 306905088,
+   "2": 458883072,
+   "3": 610861056,
+   "4": 762839040,
+   "5": 914817024,
+   "6": 1066795008,
+   "7": 1218772992,
+   "8": 1370750976
+  },
+  "load_delta_target": 20850033988,
+  "load_delta_draft": 669889216,
+  "target_cache_kv": 5347737600,
+  "target_recurrent_states": 762839040,
+  "target_weights": 14739457348,
+  "draft_cache_kv": 334233600,
+  "draft_cache_bytes_per_token": 2176.0,
+  "draft_weights": 335655616,
+  "mem_start": {
+   "allocated": 0,
+   "reserved": 0,
+   "device_used": 531890176
+  },
+  "mem_loaded": {
+   "allocated": 21519923204,
+   "reserved": 21575499776,
+   "device_used": 22333882368
+  },
+  "mem_after_warmup": {
+   "allocated": 21691237804,
+   "reserved": 22213033984,
+   "device_used": 23007068160
+  },
+  "load_time_s": 3.11,
+  "warmup_time_s": 0.89,
+  "draft_bpw_layer": 4.005,
+  "mem_after_sweep": {
+   "allocated": 21691237804,
+   "reserved": 22213033984,
+   "device_used": 23007068160
+  }
+ },
+ "context_ndt": "4",
+ "metrics": {},
+ "details": {
+  "generate": {},
+  "context": {
+   "8192": {
+    "prompt_tokens": 8215,
+    "n_prompts": 4,
+    "ttft_s": 1.356,
+    "decode_tok_s": 141.52,
+    "decode_tok_s_per_prompt": [
+     131.99,
+     174.29,
+     155.49,
+     117.38
+    ],
+    "peak_allocated": 22256193696,
+    "peak_reserved": 22380806144,
+    "mem_after": {
+     "allocated": 21834710548,
+     "reserved": 22380806144,
+     "device_used": 23193714688
+    },
+    "rounds": 546,
+    "tau": 2.8131868131868134,
+    "acceptance": 0.4532967032967033,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.7545787545787546,
+     0.5091575091575091,
+     0.32783882783882784,
+     0.2216117216117216
+    ],
+    "tau_per_prompt": [
+     2.63,
+     3.459,
+     3.097,
+     2.327
+    ]
+   },
+   "32768": {
+    "prompt_tokens": 32791,
+    "n_prompts": 4,
+    "ttft_s": 6.348,
+    "decode_tok_s": 134.07,
+    "decode_tok_s_per_prompt": [
+     128.12,
+     164.0,
+     162.24,
+     102.36
+    ],
+    "peak_allocated": 22256194080,
+    "peak_reserved": 22380806144,
+    "mem_after": {
+     "allocated": 21834710548,
+     "reserved": 22380806144,
+     "device_used": 23193714688
+    },
+    "rounds": 558,
+    "tau": 2.752688172043011,
+    "acceptance": 0.4381720430107527,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.7473118279569892,
+     0.482078853046595,
+     0.31899641577060933,
+     0.20430107526881722
+    ],
+    "tau_per_prompt": [
+     2.63,
+     3.368,
+     3.339,
+     2.098
+    ]
+   },
+   "131072": {
+    "prompt_tokens": 131095,
+    "n_prompts": 2,
+    "ttft_s": 41.906,
+    "decode_tok_s": 119.1,
+    "decode_tok_s_per_prompt": [
+     110.79,
+     128.75
+    ],
+    "peak_allocated": 22256195616,
+    "peak_reserved": 22447915008,
+    "mem_after": {
+     "allocated": 21834710548,
+     "reserved": 22447915008,
+     "device_used": 23260823552
+    },
+    "rounds": 277,
+    "tau": 2.7725631768953067,
+    "acceptance": 0.44314079422382674,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.776173285198556,
+     0.47653429602888087,
+     0.3212996389891697,
+     0.19855595667870035
+    ],
+    "tau_per_prompt": [
+     2.577,
+     3.0
+    ]
+   }
+  }
+ },
+ "gpu_after": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P1",
+  "clocks.sm": "2580",
+  "clocks.mem": "14301",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "477.12",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "62",
+  "fan.speed": "60",
+  "memory.used": "22184",
+  "memory.total": "32607",
+  "utilization.gpu": "97",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000004",
+  "compute_apps": [
+   "8272, python, 22174 MiB"
+  ]
+ }
+}

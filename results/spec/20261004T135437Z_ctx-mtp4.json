@@ -1,0 +1,255 @@
+{
+ "schema": 1,
+ "kind": "spec",
+ "tag": "ctx-mtp4",
+ "timestamp": "20261004T135437Z",
+ "argv": [
+  "spec",
+  "--draft",
+  "mtp",
+  "--ndt",
+  "4",
+  "--contexts",
+  "0,8192,32768,131072",
+  "--ctx-tokens",
+  "256",
+  "--no-e2e",
+  "--tag",
+  "ctx-mtp4"
+ ],
+ "env": {
+  "git": {
+   "commit": "af1b0a1d046b224a2ce00a4e20e55f1bf40dec74",
+   "dirty_files": 6,
+   "diff_hash": "ce3f126faf0153f3",
+   "synced_at": "2026-10-04T12:55:14Z",
+   "source": "sync.sh"
+  },
+  "exllamav3_source_hash": "62c1c21fe3400e20",
+  "hostname": "3994bcfc49ba",
+  "env": {
+   "EXL3OPT_INT8_POLICY_EFFECTIVE": "none",
+   "EXLLAMAV3_TUNE_CACHE": "/cache/exllamav3-autotune",
+   "MAX_JOBS": "12",
+   "PYTHONPATH": "/workspace/exllamav3:/workspace",
+   "PYTORCH_CUDA_ALLOC_CONF": "backend:cudaMallocAsync",
+   "TORCH_CUDA_ARCH_LIST": "12.0",
+   "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions",
+   "TRITON_CACHE_DIR": "/cache/triton"
+  },
+  "prefill_int8": {
+   "env_on": true,
+   "override": null,
+   "fp16_patterns": [],
+   "wcache_budget_gb": 0.0,
+   "wcache_used_gb": {},
+   "active_on_device0": true,
+   "policy": "none",
+   "policy_file": null
+  },
+  "versions": {
+   "python": "3.12.3",
+   "torch": "2.11.0+cu130",
+   "torch_cuda": "13.0",
+   "nvcc": [
+    "Build cuda_13.2.r13.2/compiler.37434383_0"
+   ],
+   "triton": "3.6.0",
+   "fla": "0.5.2",
+   "flash_attn": null,
+   "tokenizers": "0.23.2",
+   "numpy": "2.5.3",
+   "exllamav3": "1.5.4",
+   "device": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "cc": "12.0",
+    "sms": 170,
+    "mem_gb": 31.36
+   }
+  }
+ },
+ "gpu_before": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P8",
+  "clocks.sm": "210",
+  "clocks.mem": "405",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "30.01",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "48",
+  "fan.speed": "41",
+  "memory.used": "4",
+  "memory.total": "32607",
+  "utilization.gpu": "0",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000001",
+  "compute_apps": []
+ },
+ "vram": {
+  "draft": "mtp",
+  "cache_size": 153600,
+  "max_history": 4,
+  "recurrent_history_bytes": {
+   "0": 154927104,
+   "1": 306905088,
+   "2": 458883072,
+   "3": 610861056,
+   "4": 762839040,
+   "5": 914817024,
+   "6": 1066795008,
+   "7": 1218772992,
+   "8": 1370750976
+  },
+  "load_delta_target": 20850033988,
+  "load_delta_draft": 669889216,
+  "target_cache_kv": 5347737600,
+  "target_recurrent_states": 762839040,
+  "target_weights": 14739457348,
+  "draft_cache_kv": 334233600,
+  "draft_cache_bytes_per_token": 2176.0,
+  "draft_weights": 335655616,
+  "mem_start": {
+   "allocated": 0,
+   "reserved": 0,
+   "device_used": 531890176
+  },
+  "mem_loaded": {
+   "allocated": 21519923204,
+   "reserved": 21575499776,
+   "device_used": 22333882368
+  },
+  "mem_after_warmup": {
+   "allocated": 21691237804,
+   "reserved": 22213033984,
+   "device_used": 23007068160
+  },
+  "load_time_s": 3.11,
+  "warmup_time_s": 0.89,
+  "draft_bpw_layer": 4.005,
+  "mem_after_sweep": {
+   "allocated": 21691237804,
+   "reserved": 22213033984,
+   "device_used": 23007068160
+  }
+ },
+ "context_ndt": "4",
+ "metrics": {},
+ "details": {
+  "generate": {},
+  "context": {
+   "0": {
+    "prompt_tokens": 77,
+    "ttft_s": 0.066,
+    "decode_tok_s": 187.8,
+    "peak_allocated": 21709735480,
+    "peak_reserved": 22213033984,
+    "mem_after": {
+     "allocated": 21695217172,
+     "reserved": 22213033984,
+     "device_used": 23025942528
+    },
+    "rounds": 69,
+    "tau": 3.710144927536232,
+    "acceptance": 0.677536231884058,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.9565217391304348,
+     0.6956521739130435,
+     0.5652173913043478,
+     0.4927536231884058
+    ]
+   },
+   "8192": {
+    "prompt_tokens": 8215,
+    "ttft_s": 8.27,
+    "decode_tok_s": 137.32,
+    "peak_allocated": 22251966624,
+    "peak_reserved": 22380806144,
+    "mem_after": {
+     "allocated": 21834710548,
+     "reserved": 22380806144,
+     "device_used": 23193714688
+    },
+    "rounds": 94,
+    "tau": 2.723404255319149,
+    "acceptance": 0.4308510638297872,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.776595744680851,
+     0.4787234042553192,
+     0.2765957446808511,
+     0.19148936170212766
+    ]
+   },
+   "32768": {
+    "prompt_tokens": 32791,
+    "ttft_s": 6.311,
+    "decode_tok_s": 135.59,
+    "peak_allocated": 22256194080,
+    "peak_reserved": 22380806144,
+    "mem_after": {
+     "allocated": 21834710548,
+     "reserved": 22380806144,
+     "device_used": 23193714688
+    },
+    "rounds": 92,
+    "tau": 2.782608695652174,
+    "acceptance": 0.44565217391304346,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.7608695652173914,
+     0.5,
+     0.33695652173913043,
+     0.18478260869565216
+    ]
+   },
+   "131072": {
+    "prompt_tokens": 131095,
+    "ttft_s": 41.661,
+    "decode_tok_s": 107.85,
+    "peak_allocated": 22256195616,
+    "peak_reserved": 22380806144,
+    "mem_after": {
+     "allocated": 21834710548,
+     "reserved": 22380806144,
+     "device_used": 23193714688
+    },
+    "rounds": 102,
+    "tau": 2.5098039215686274,
+    "acceptance": 0.37745098039215685,
+    "mean_window": 4.0,
+    "p_accept_ge": [
+     0.7941176470588235,
+     0.39215686274509803,
+     0.20588235294117646,
+     0.11764705882352941
+    ]
+   }
+  }
+ },
+ "gpu_after": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P1",
+  "clocks.sm": "2595",
+  "clocks.mem": "14301",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "475.71",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "62",
+  "fan.speed": "53",
+  "memory.used": "22120",
+  "memory.total": "32607",
+  "utilization.gpu": "96",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000004",
+  "compute_apps": [
+   "7613, python, 22110 MiB"
+  ]
+ }
+}
