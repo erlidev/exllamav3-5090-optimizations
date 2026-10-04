@@ -284,6 +284,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("qattn_decode", &qattn_decode, "qattn_decode");
     m.def("qattn_decode_geometry", &qattn_decode_geometry, "qattn_decode_geometry");
     m.def("qattn_decode_supported", &qattn_decode_supported, "qattn_decode_supported");
+    m.def("qattn_prefill", &qattn_prefill, "qattn_prefill");
+    m.def("qattn_prefill_splits", &qattn_prefill_splits, "qattn_prefill_splits");
+    m.def("qattn_prefill_supported", &qattn_prefill_supported, "qattn_prefill_supported");
     m.def("bighead_attn_workspace_size", &bighead_attn_workspace_size, "bighead_attn_workspace_size");
 
     #include "libtorch/linear_bc.h"

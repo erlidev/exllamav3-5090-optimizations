@@ -5,9 +5,13 @@ Attention kernels that read the 8-bit quantized paged cache directly (exllamav3_
   sequence lengths, GQA siblings and query positions sharing every K/V byte, QK^T as u8 x s8
   IMMA on the raw cache bytes (q held as 16-bit fixed point, hi/lo int8 halves), PV as f16 MMA.
 
+- causal prefill (chunked; the chunk's K/V already appended): 64 query rows of one head per CTA,
+  QK^T as s8 x u8 IMMA (q as 16-bit fixed point, hi/lo halves) on the raw cache bytes, PV as f16
+  MMA with fp32 accumulation, no dequantized copy of the cache window.
+
 Enabled by default on compute capability 12.x (measured on the RTX 5090); other devices keep the
-Triton kernels. EXL3_QATTN_DECODE=0 disables the decode kernels, =1 enables them on any sm_80+
-device.
+Triton kernels. EXL3_QATTN_DECODE=0 / EXL3_QATTN_PREFILL=0 disable the decode / prefill kernels,
+=1 enables them on any sm_80+ device.
 """
 
 import os
@@ -17,6 +21,11 @@ from ...ext import exllamav3_ext as ext
 from ...util.tensor import g_tensor_cache
 
 _env_decode = os.environ.get("EXL3_QATTN_DECODE", "")
+_env_prefill = os.environ.get("EXL3_QATTN_PREFILL", "")
+# Numerics experiments only: 1 = single int8 q instead of hi/lo, 2 = f16-accumulate PV, 3 = both
+_pf_mode = int(os.environ.get("EXL3_QATTN_PF_MODE", "0") or "0")
+# Bound on the split-KV partial buffers of one prefill call (fp32 partial o for every split)
+_pf_max_partial_bytes = 128 * 1024 * 1024
 _cc = {}
 
 
@@ -40,6 +49,10 @@ def _enabled(env: str, device) -> bool:
 
 def decode_enabled(device) -> bool:
     return _enabled(_env_decode, device)
+
+
+def prefill_enabled(device) -> bool:
+    return _enabled(_env_prefill, device)
 
 
 def decode_eligible(
@@ -96,3 +109,56 @@ def qattn_decode(
     ext.qattn_decode(q, qk, qv, sk, sv, block_table, cache_seqlens, po, pml, out, float(sm_scale), bool(causal), cap)
     return out
 
+
+def prefill_eligible(
+    device,
+    head_dim: int,
+    n_q: int,
+    n_kv: int,
+    k_bits: int,
+    v_bits: int,
+    window: bool,
+    softcap: float,
+    sinks,
+    causal: bool,
+) -> bool:
+    return (
+        prefill_enabled(device) and
+        causal and
+        k_bits == 8 and v_bits == 8 and
+        not window and not softcap and sinks is None and
+        ext.qattn_prefill_supported(head_dim, n_q, n_kv)
+    )
+
+
+def qattn_prefill(
+    q: torch.Tensor,
+    qk: torch.Tensor,
+    sk: torch.Tensor,
+    qv: torch.Tensor,
+    sv: torch.Tensor,
+    block_table: torch.Tensor,
+    cache_seqlens: torch.Tensor,
+    sm_scale: float,
+    out: torch.Tensor | None = None,
+    max_kv_len: int | None = None,
+) -> torch.Tensor:
+    """Causal prefill attention over the packed cache; the chunk's K/V must already be in it
+    (cache_seqlens counts the keys before the chunk)."""
+    bsz, q_len, n_q, hd = q.shape
+    q = q.contiguous()
+    if out is None:
+        out = torch.empty_like(q)
+    max_k = block_table.shape[1] * 256
+    if max_kv_len is not None:
+        max_k = min(max_k, max_kv_len + q_len)
+    idx = q.device.index if q.device.index is not None else torch.cuda.current_device()
+    splits = ext.qattn_prefill_splits(bsz, q_len, n_q, max_k, idx)
+    while splits > 1 and splits * bsz * q_len * n_q * hd * 4 > _pf_max_partial_bytes:
+        splits -= 1
+    po = pml = None
+    if splits > 1:
+        po = g_tensor_cache.get_bucketed(q.device, splits * bsz * q_len * n_q * hd, torch.float, "qattn_pf_po")
+        pml = g_tensor_cache.get_bucketed(q.device, splits * bsz * q_len * n_q * 2, torch.float, "qattn_pf_ml")
+    ext.qattn_prefill(q, qk, qv, sk, sv, block_table, cache_seqlens, out, float(sm_scale), splits, _pf_mode, po, pml)
+    return out
