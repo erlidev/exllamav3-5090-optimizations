@@ -256,13 +256,22 @@ def compare_to_plain(tokens: list[int], ref: dict) -> dict:
 # ---------------------------------------------------------------------------------------------------------------
 # Context sweep prompt: workload excerpt of ~ctx tokens + instruction (chat formatted)
 
-def context_prompt(tokenizer, ctx: int, prompts: list[dict]):
+CTX_INSTR = [
+    "Summarize the passage above in a few paragraphs.",
+    "List the characters who appear in the passage above and describe each in one sentence.",
+    "Quote the three most memorable sentences of the passage above verbatim and explain why each matters.",
+    "Write a short continuation of the passage above in the same style.",
+]
+
+
+def context_prompt(tokenizer, ctx: int, prompts: list[dict], i: int = 0):
+    """ctx 0: the i-th prompt of the set; else a workload excerpt of ctx tokens + the i-th long-context instruction"""
     from .model import prompt_ids, workload_ids
     if ctx <= 0:
-        return prompt_ids(tokenizer, prompts[0])
+        return prompt_ids(tokenizer, prompts[i % len(prompts)])
     text = tokenizer.decode(workload_ids(tokenizer, ctx)[0, :ctx])
     return tokenizer.hf_chat_template(
-        messages = [{"role": "user", "content": text + "\n\nSummarize the passage above in a few paragraphs."}],
+        messages = [{"role": "user", "content": text + "\n\n" + CTX_INSTR[i % len(CTX_INSTR)]}],
         add_generation_prompt = True, enable_thinking = False)
 
 
@@ -364,16 +373,22 @@ def main(args) -> int:
         res["context_ndt"] = ("dyn" if dyn else "") + str(ndt) if ndt else "plain"
         for ctx in contexts:
             assert ctx + args.ctx_tokens + 512 <= args.cache_size, f"context {ctx} does not fit the cache"
-            pid = context_prompt(S.tokenizer, ctx, prompts)
-            r = generate(S, pid, args.ctx_tokens, ndt, dyn, track_peak = True)
-            d = {"prompt_tokens": r["prompt_tokens"], "ttft_s": round(r["ttft_s"], 3),
-                 "decode_tok_s": round(r["decode_tok_s"], 2),
-                 "peak_allocated": r["peak_allocated"], "peak_reserved": r["peak_reserved"],
-                 "mem_after": r["mem_after"]}
+            n_inst = args.ctx_prompts if ctx < 100000 else max(1, args.ctx_prompts // 2)
+            runs = [generate(S, context_prompt(S.tokenizer, ctx, prompts, i), args.ctx_tokens, ndt, dyn,
+                             track_peak = True) for i in range(n_inst)]
+            gen_time = sum(r["new_tokens"] / r["decode_tok_s"] for r in runs)
+            d = {"prompt_tokens": runs[0]["prompt_tokens"], "n_prompts": n_inst,
+                 "ttft_s": round(statistics.median(r["ttft_s"] for r in runs), 3),
+                 "decode_tok_s": round(sum(r["new_tokens"] for r in runs) / gen_time, 2),
+                 "decode_tok_s_per_prompt": [round(r["decode_tok_s"], 2) for r in runs],
+                 "peak_allocated": max(r["peak_allocated"] for r in runs),
+                 "peak_reserved": max(r["peak_reserved"] for r in runs),
+                 "mem_after": runs[-1]["mem_after"]}
             if ndt:
-                d.update(accept_stats(r["rounds"], ndt))
+                d.update(accept_stats(sum((r["rounds"] for r in runs), []), ndt))
+                d["tau_per_prompt"] = [round(accept_stats(r["rounds"], ndt)["tau"], 3) for r in runs]
             details["context"][str(ctx)] = d
-            print(f" -- ctx {ctx:6d} ({r['prompt_tokens']} tok): decode {d['decode_tok_s']:.1f} tok/s"
+            print(f" -- ctx {ctx:6d} ({d['prompt_tokens']} tok, {n_inst} prompts): decode {d['decode_tok_s']:.1f} tok/s"
                   + (f", tau {d['tau']:.3f}" if ndt else "")
                   + f", peak alloc {_gb(d['peak_allocated'])} GiB, peak reserved {_gb(d['peak_reserved'])} GiB, "
                     f"device used after {_gb(d['mem_after']['device_used'])} GiB", flush = True)
@@ -440,6 +455,8 @@ def add_args(sub):
     s.add_argument("--no-e2e", action = "store_true", help = "skip the prompt-set sweep (context sweep only)")
     s.add_argument("--ctx-ndt", default = None, help = "draft length for the context sweep (default: first --ndt)")
     s.add_argument("--ctx-tokens", type = int, default = 128, help = "new tokens per context-sweep generation")
+    s.add_argument("--ctx-prompts", type = int, default = 1,
+                   help = "instructions per context depth (halved at >= 100k); decode tok/s and tau are pooled")
     s.add_argument("--tag", default = None)
     t = sub.add_parser("spec-table", help = "summary tables of bench spec results")
     t.add_argument("files", nargs = "+")

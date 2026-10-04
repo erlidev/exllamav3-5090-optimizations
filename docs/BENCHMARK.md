@@ -223,8 +223,9 @@ summary tables (runs locally). `bench/spec_sweep.sh` is the Phase A sweep (plain
   `recurrent_history_bytes[h]` = the target's GDN state slots for history depth h (speculative decoding on this
   recurrent target needs h >= draft length: ~145 MiB per step per slot); `mem_after_warmup` / `mem_after_sweep`
   (torch allocated / reserved, device used = total - free incl. CUDA context).
-- **Context sweep** (`--contexts 0,8192,32768,131072`, draft length `--ctx-ndt`): one generation of `--ctx-tokens`
-  after a workload excerpt of that length + "Summarize"; reports peak torch allocated / reserved over the job
+- **Context sweep** (`--contexts 0,8192,32768,131072`, draft length `--ctx-ndt`, `--no-e2e` to run only this):
+  `--ctx-prompts N` generations (halved at >= 100k) of `--ctx-tokens` after a workload excerpt of that length + one of
+  4 instructions (summarize / characters / quotes / continuation; decode tok/s and tau pooled); reports peak torch allocated / reserved over the job
   (prefill + decode; `reset_peak_memory_stats` before each), memory after, decode tok/s and tau at that depth.
 - **Losslessness**: a `--draft none` run stores the plain greedy tokens + top-2 probabilities per position; later runs
   with `--ref` report per prompt whether the speculative output is identical, the first divergence and the plain
