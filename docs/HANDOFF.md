@@ -50,6 +50,11 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 2. **DFlash2 instead of MTP.** The user is switching speculative decoding to DFlash2, which recently landed in exllamav3. Steps:
    - Research is done (`docs/research/10-dflash2.md`): DFlash2 is already in v1.5.4, so no merge is needed. The draft is `z-lab/Qwen3.8-27B-DFlash2` (1.9B params).
    - Phase A: quantize the draft at 4, 5, 6 and 8 bpw, then measure acceptance, e2e tok/s and VRAM against bf16 and MTP4.
+   - **Phase A done** (`docs/research/11-dflash2-phaseA.md`): 5.0 bpw draft, fixed draft length 7.
+     - Speed: 184 tok/s against MTP4's 163, +13% on short prompts. Level with MTP4 or slightly behind at 8k–128k.
+     - VRAM beyond the plain model: 3.89 GiB against MTP4's 1.09. That is draft weights 1.35 + draft KV 1.56 + target recurrent-state history 0.99 (one ~145 MiB state per draft token).
+   - Phase C (after B): stop keeping one full target recurrent state per draft position. Instead, roll back by replaying the accepted tokens' small per-token inputs through the recurrence. Saves ~0.85 GiB for DFlash2 and ~0.45 for MTP, and applies to any hybrid-recurrent model.
+   - Phase D: find out why DFlash2 gives no speedup at 8k+ context. Profile the draft, verify and accept steps per round at 32k against short context.
    - Phase B: a windowed ring for the draft KV cache. The draft only attends over a 2048-token window, but stock exllamav3 allocates its KV at full context size.
      - **User decision (2026-10-04): cache draft windows like prefix caching.**
        - Keep draft KV pages keyed by the target's page hashes in a bounded LRU pool, retaining only the last window (about 8–9 pages of 256 tokens) of each finished sequence.
