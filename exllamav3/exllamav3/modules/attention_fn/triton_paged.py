@@ -2372,6 +2372,13 @@ def fn_triton_paged_attn_prefill_qc(args: AttnArgs) -> torch.Tensor | None:
         return torch.cat([paged_attn_triton_prefill(**a) for a in arglist], dim=1)
 
     qk, sk, qv, sv, k_bits, v_bits = args.q_cache
+    from . import qattn
+    if qattn.prefill_eligible(
+        args.q.device, args.dim, args.num_q_heads, args.num_kv_heads, k_bits, v_bits,
+        args.is_swa(), args.softcap, args.sinks, args.causal
+    ):
+        return qattn.qattn_prefill(args.q, qk, sk, qv, sv, args.block_table, args.cache_seqlens,
+                                   args.sm_scale, max_kv_len = args.max_kv_len)
     return paged_attn_triton_prefill(
         q=args.q, k=None, v=None,
         k_cache=qk, v_cache=qv,

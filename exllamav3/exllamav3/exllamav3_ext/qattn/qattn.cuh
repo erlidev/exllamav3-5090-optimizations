@@ -50,3 +50,21 @@ void qattn_decode
     int cap
 );
 
+bool qattn_prefill_supported(int head_dim, int n_q, int n_kv);
+int qattn_prefill_splits(int bsz, int q_len, int n_q, int max_k, int device);
+void qattn_prefill
+(
+    const at::Tensor& q,
+    const at::Tensor& cache_k,
+    const at::Tensor& cache_v,
+    const at::Tensor& k_scales,
+    const at::Tensor& v_scales,
+    const at::Tensor& block_table,
+    const at::Tensor& cache_seqlens,
+    const at::Tensor& out,
+    float sm_scale,
+    int splits,
+    int mode,
+    const c10::optional<at::Tensor>& part_o,
+    const c10::optional<at::Tensor>& part_ml
+);
