@@ -338,3 +338,4 @@ noise), verdict (kept / reverted / neutral), commit.
 - Long context (2-4 prompts): DFlash2 5bpw/7 vs MTP4 139.9/141.5 @8k, 126.2/134.1 @32k, 115.3/119.1 @128k -> no gain.
 - Lossless: all divergences (DFlash2 and MTP control) at plain's 2nd choice, top-2 gap <= 0.043, same positions.
 - Recommendation: 5.0 bpw, static ndt 7 (+13% short-context e2e vs MTP4); Phase B ring would bring the cost to ~+2.4 GiB.
+- 2026-10-04 — DFlash2 closed by user decision; see docs/research/12-dflash2-conclusion.md. Focus returns to MTP.
