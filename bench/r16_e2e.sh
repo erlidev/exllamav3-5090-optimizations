@@ -35,6 +35,11 @@ for st in $STAGES; do
     fwd)
       bash bench/fwd_ab.sh "results/scratch/${NAME}_fwd.jsonl" "--seqlens 1,5 --depths 0,32768 --ndt 4" 3 "$ON" "$OFF"
       python -m bench.fwd_ab --summary "results/scratch/${NAME}_fwd.jsonl" ;;
+    plainprof)
+      for e in "$ON" "$OFF"; do
+        env $e python -m bench.mtp_profile --draft none --contexts 0,32768 --attrib-rounds 4 --tag "$NAME-plainprof-$(arm "$e")" \
+          2>&1 | grep -v Warn | grep -E "^\[ctx"
+      done ;;
     plain)
       for e in "$ON" "$OFF"; do
         env $e python -m bench spec --draft none --tokens 512 --reps 3 --contexts "" --tag "$NAME-plain-$(arm "$e")" \
