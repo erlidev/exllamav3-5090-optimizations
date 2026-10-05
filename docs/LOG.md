@@ -473,3 +473,10 @@ noise), verdict (kept / reverted / neutral), commit.
   78.6 tok/s (legacy-method baselines ~76.4). Full suite gains the `bench spec` metrics (spec.py refactored into
   measure_e2e / measure_context / draft_side_bytes, reused): MTP4/MTP5/plain e2e 12x512, MTP4/MTP5 @32k, draft-side
   VRAM at the production config (smoke: 0.632 / 0.634 GiB = 15's values). Full loads via load_spec (-ndt 5, 8 slots).
+- Re-baseline (GPU idle, 46 C at start; batch `results/scratch/baseline154.sh`): full suite on main 002b360 (all defaults)
+  -> `results/baseline_v154.json` (12.2 min); same suite on pristine upstream v1.5.4 (scratch tree up154, its own build
+  dir) -> `results/upstream_v154_full.json`; prefill ABAB ours/upstream x2 (`results/prefill_ab/v154_ours_vs_upstream_ab.jsonl`).
+  Now vs upstream: prefill 6,661 / 6,325 / 5,326 / 3,262 vs 3,817 / 3,664 / 3,277 / 2,311 (2k/8k/32k/128k, ABAB; paired
+  deltas within 0.1%); decode bs1 78.55 / 74.28 / 64.88 vs 71.74 / 67.18 / 57.16 (0/32k/128k); S=5 @32k 67.29 vs 52.83;
+  MTP4 / MTP5 e2e 184.1 / 184.8 vs 159.7 / 161.2; @32k 148.8 / 142.8 vs 122.1 / 121.0; plain e2e 77.17 vs 70.65;
+  draft-side VRAM 0.632 / 0.634 vs 1.19 / 1.33 GiB; tau 3.291 vs 3.286 (MTP4). MTP numbers match 16 (184.3 / 184.6).

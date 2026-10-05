@@ -49,7 +49,7 @@ Runtimes below are with a warm JIT/Triton cache and the model files in the host 
 | Command | Runtime | Output |
 |---|---|---|
 | `run --suite quick [--tag T] [--compare results/baseline.json] [--reps N]` | ~70 s total (load 4 s + warmup 1 s) | `results/<ts>_<tag>.json` |
-| `run --suite full` | ~20 min (the spec section is ~13 min of it) | same |
+| `run --suite full` | ~12 min (the spec section is ~9 min of it) | same |
 | `correctness [--update-reference] [--strict] [--tag T]` | ~16 s | `results/correctness/<ts>_<tag>.json`; exit 1 on failure |
 | `profile --mode decode\|mtp\|prefill [--steps 20] [--context 512] [--seqlen 5] [--trace] [--nsys]` | ~15 s | `results/profiles/<ts>_<tag>.json` |
 | `kernels [--m 1,2,4,5,8,16,64,2048] [--iters 50] [--compare K.json]` | ~6 s | `results/kernels/<ts>_<tag>.json` |

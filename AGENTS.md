@@ -14,7 +14,8 @@ draft 4) — but optimizations must not be special-cased to it.
 - `scripts/` — `remote.sh` (ssh), `sync.sh` (push working tree to server), `dexec.sh` (run in container).
 - `docs/research/` — research notes, one file per investigation (`NN-topic.md`).
 - `docs/LOG.md` — append-only experiment log (every experiment, including failed/neutral ones).
-- `results/` — benchmark JSON (committed). Current baseline: `results/baseline_int8.json` (see `docs/HANDOFF.md`).
+- `results/` — benchmark JSON (committed). Current baseline: `results/baseline_v154.json` (full suite on main after 16 +
+  consolidation; `results/upstream_v154_full.json` = the same suite on pristine upstream v1.5.4; see `docs/HANDOFF.md`).
 
 ## Server / workflow
 - Server: `ubuntu-5090` (Ubuntu, RTX 5090, power limit 475 W, 60 GB RAM, 16 cores). Docker is
@@ -26,7 +27,7 @@ draft 4) — but optimizations must not be special-cased to it.
 - Edit code **locally**, then:
   ```
   scripts/sync.sh                                  # rsync working tree -> /opt/stacks/exl3opt-dev
-  scripts/dexec.sh python -m bench run --suite quick --tag my-change --compare results/baseline.json
+  scripts/dexec.sh python -m bench run --suite quick --tag my-change --compare results/baseline_v154.json
   ```
 - In the container: `/workspace` = synced tree, `/models` = model dir (ro), `/cache` = JIT build +
   triton cache (persistent volume). exllamav3 is imported from `/workspace/exllamav3` and its
