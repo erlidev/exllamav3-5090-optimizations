@@ -272,3 +272,16 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
 - `bench spec` `vram.recurrent_history_bytes[h]` accounts replay mode (one state + h + 1 input rows) and records
   `vram.recurrent_replay`.
 
+
+## MTP round-overhead tools (16-mtp-round-overhead)
+- `bash bench/r16_e2e.sh` (detached; `NAME=…`, `OFF="ENV=0 …"`, optional `ON`, `STAGES` from `prof spec ctx fwd plainprof
+  plain`): one build, a feature toggled per process — mtp_profile 0/32k, `bench spec` MTP4/5 (12 × 512, 3 reps), 32k
+  context sweep MTP4/5, fwd A/B, `mtp_profile --draft none`, plain e2e.
+- `python -m bench.spec_ident A.json B.json` (local): token identity per prompt and verify-round counts of two spec runs.
+- Toggles: `EXL3_SPEC_DEVICE_DRAFT=0`, `EXL3_SPEC_BATCH_ACCEPT=0`, `EXL3_EMBED_DEVICE_IDS=0` (host round trips in the
+  draft loop / acceptance), `EXL3_FWD_GRAPH=0` (model-level forward graph; `EXL3_FWD_GRAPH_DEBUG=1` reports refused captures).
+- The forward graph only applies to paged calls (block table + cache lengths, as the Generator makes them): `bench run`
+  decode and `fwd_ab` (which pass `batch_shape`) still measure the per-layer-graph path. Under CUPTI (`mtp_profile` prof
+  pass) a graphed verify shows ~0.6 ms of tracing-induced gaps; use the timer pass (unprofiled wall) for it.
+- The table registration of the device-side embedding lookup (~0.09 s for a 2.5 GB bf16 table) happens when a Generator
+  with an MTP draft is created; measure after that.

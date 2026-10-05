@@ -27,7 +27,9 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 | Decode bs1, ctx 0 | 73.3 | 76.4 | 79.3 (short) |
 | Decode bs1, 32k | 66.6 | 72.4 | 75.2 |
 | Decode bs1, 128k | 53.8 | 63.4 | — |
-| MTP4 e2e (`bench spec`, 12 prompts) | 161.2 (pre-14) | **176.7** (MTP5: 177.6) | 178 (MTP4) |
+| MTP4 e2e (`bench spec`, 12 prompts) | 161.2 (pre-14) | **184.3** (MTP5: 184.6) | 178 (MTP4) |
+| MTP4 decode @32k (`bench spec --contexts 32768`) | 132.4 (pre-14) | **148.5** (MTP5: 142.4) | — |
+| Plain decode e2e via Generator (`bench spec --draft none`) | — | **77.2** (74.4 before 16) | — |
 
 † From paired A/B runs. The single full run `results/20261004T020118Z_qattn_full.json` measured prefill 6,665 at 2k and 6,335 at 8k; its other numbers match. The latest quick baseline is `results/baseline_int8.json`, recorded before the attention work in 08.
 
@@ -41,6 +43,13 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
   per-token update inputs; the commit after acceptance replays the accepted tokens (bit-exact, generic plain CUDA, all
   `GDNLayerState` models). MTP4 e2e +3.5% (170.7 → 176.7), MTP5 +4.4% (→ 177.6, now the fastest draft length), MTP6
   +4.9%, 32k +3.7%; draft-side VRAM −0.56 / −0.70 / −0.84 GiB at MTP4/5/6. Disable: `EXL3_RECURRENT_REPLAY=0`.
+- **MTP round overhead, 16:** (a) device-resident MTP draft loop (drafted ids looked up through a zero-copy mapped
+  alias of the host embedding table) + batched greedy acceptance: 18.7 → 2 host syncs per round, +1.5% MTP4/5. Disable:
+  `EXL3_SPEC_DEVICE_DRAFT=0`, `EXL3_SPEC_BATCH_ACCEPT=0`, `EXL3_EMBED_DEVICE_IDS=0`. (b) Model-level CUDA graph for small
+  paged forwards (verify and bs1 decode; module-type allowlist, BC blocks launch inline into the capture): +2.7% MTP4,
+  +2.4% MTP5, +2.6% @32k, plain decode +3.8% (this also covers queue item 6). Disable: `EXL3_FWD_GRAPH=0`. Bit-exact,
+  round-identical. Round 17.93 → 17.19 ms. Dropped: draft-loop graph (#4, ≤ 0.1 ms left) and fixup folding (#7, neutral,
+  changes draft numerics). Correctness reference regenerated after 14/15 (old: `results/reference/pre14/`).
 - **Attention on the 8-bit KV cache, 08:** direct-read decode/verify kernels and a prefill kernel. Disable: `EXL3_QATTN_DECODE=0` and `EXL3_QATTN_PREFILL=0`. The correctness reference was regenerated for this; the old one is in `results/reference/pre08/`.
 
 **Rejected:**
@@ -64,11 +73,16 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
    - **#3 done 2026-10-05** (`docs/research/15-recurrent-replay.md`): replay instead of per-position states, +3.5% MTP4,
      −0.56 GiB; MTP5 now beats MTP4 by 0.5% (consider for production). Remaining replay gain: R2 (fold into next verify).
    - **#1b/#1 done 2026-10-04** (`docs/research/14-verify-smallm-gemv.md`): MTP4 e2e +5.9%, round 19.70 → 18.56 ms. MTP5 no longer beats MTP4 (170.0 vs 170.7) until the per-draft-position cost drops (#2/#4). Next: #4/#6/#7 (host-side, lossless), #3, then the fused MGEMM bundles at M=5 (1.39 ms of the verify).
+   - **#4–#7 done 2026-10-05** (`docs/research/16-mtp-round-overhead.md`): #6 + #5 kept (+4.2% MTP4, +4.0% MTP5, +3.5%
+     @32k, plain +3.8%), #4/#7 dropped. The round is now ~98% GPU busy; the draft LM head (2.0 ms, 12%) and verify GEMMs
+     are what is left.
    - **Deferred by user (2026-10-04): truncated-vocab draft head (13 #2).** It needs a per-model token-frequency list, which users would have to generate for each new model. Revisit later.
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
 4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
-6. **Decode graph-boundary idle,** about 0.7 ms per token (~5%). Norms and residual adds run outside the per-layer CUDA graphs (02).
+6. ~~**Decode graph-boundary idle.**~~ **Done 2026-10-05** with the model-level forward graph (16 §4): plain decode step
+   13.20 → 12.79 ms. Note: `bench run` / `fwd_ab` forward-level decode passes `batch_shape`, so they still measure the
+   per-layer-graph path; Generator-based benches (`bench spec`, `mtp_profile`) see the graph.
 7. **Open user decision:** keep the qattn prefill kernel on at short context? It is −0.9% at 2k and +4.3% at 128k. Gating it by context length needs plumbing.
 8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
 9. **Non-code levers, user's call:**

@@ -417,3 +417,29 @@ noise), verdict (kept / reverted / neutral), commit.
   (175.1) overlapped an accidental model load in the container (failed at load); median unaffected.
 - VRAM (production cache, -ndt N): draft-side 1.190 -> 0.632 GiB (MTP4, -0.558), 1.332 -> 0.634 (MTP5, -0.698),
   1.473 -> 0.636 (MTP6, -0.837); history now ~2 MiB per draft position instead of 145 MiB.
+
+## 2026-10-05 — MTP per-round overhead (13 §5 #4-#7) — see 16
+- Step 0: correctness reference regenerated from main 791c256 (post 14/15; old one in results/reference/pre14/); strict
+  passes bit-exact. GPU idle (0%, 35 C) before every run; container exl3opt-drafts.
+- Baseline profile (main): round 17.93 ms (ctx 0) / 19.05 (32k), 18.7 stream syncs/round, profiled idle 1.74 ms
+  (unprofiled wall - busy: 0.92). Trace gap analysis of the verify: E->G 128 x 2.06 us, G->E 128 x 1.64 us, E->E 69 x 0.39,
+  intra-graph 630 x 0.07 -> 0.55 ms of boundary idle; graph->graph microbench ~2.7 us.
+- #6 hypothesis: per-step D2H of drafted ids (host embedding lookup) + per-position sampling readbacks cost ~0.3-0.5 ms.
+  Device-side lookup of the host bf16 embedding through a mapped alias (cudaHostRegister in place, 0.09 s / 2.5 GB),
+  device draft loop (one readback), batched greedy acceptance (one sync), async fixup uploads. Syncs 18.7 -> 2, round
+  17.92 -> 17.73 / 18.98 -> 18.69; MTP4 176.9 -> 179.5 (+1.5%), MTP5 177.5 -> 180.2 (+1.5%), 32k 143.55 -> 144.65 (+0.8%)
+  / 137.65 -> 139.0 (+1.0%); token- and round-identical; S=1/S=5 fwd 0.0%. First 32k sweep read 0.0%: the table
+  registration landed in the first timed generation -> moved to Generator construction. Kept.
+- #4: after #6 the draft phase idles 0.10 ms/round (profiled upper bound, <=0.5%). Dropped as neutral, not implemented.
+- #5 hypothesis: one graph per forward removes ~0.5 ms of boundary idle per verify and ~0.4-0.7 ms per decode step.
+  Model-level torch CUDA graph (fwd_graph.py) over blocks + norms + head, BC classes launch inline when the stream is
+  capturing (nested graph launch in capture: "operation not permitted", tested). First try never captured: Qwen3.5
+  passes its own (mrope) positions tensor -> static positions buffer added. Round 17.73 -> 17.19 / 18.71 -> 18.34;
+  MTP4 179.4 -> 184.3 (+2.7%), MTP5 180.2 -> 184.6 (+2.4%), 32k 144.7 -> 148.5 (+2.6%) / 139.2 -> 142.4 (+2.3%); plain
+  decode e2e 74.4 -> 77.2 (+3.8%), step 13.20 -> 12.79 ms (32k 13.97 -> 13.75); identical tokens/rounds (MTP and plain);
+  capture 4-8 ms, +0.03 GiB. Kept. Benign torch cudaMallocAsync warnings on graph eviction / exit.
+- #7: fixup folded into draft step 0 (bs1, deferred for continuing jobs). Round -0.07 ms, but draft numerics change
+  (M=A rows): MTP4 184.2 -> 185.2 (+0.5%, tau 3.291 -> 3.296), MTP5 184.6 -> 184.7 (tau 3.519 -> 3.509), 32k +0.6% /
+  -0.1%; outputs differ at near-ties (11/12, 9/12 identical). Dropped (neutral for MTP5, breaks round identity).
+- Total: MTP4 176.9 -> 184.3 (+4.2%), MTP5 177.5 -> 184.6 (+4.0%), 32k 143.5 -> 148.5 (+3.5%) / 137.65 -> 142.4
+  (+3.5%), plain +3.8%; round 17.93 -> 17.19 ms (ctx 0), 19.05 -> 18.40 (32k), 21.12 at 128k; unprofiled idle 0.92 -> 0.28.
