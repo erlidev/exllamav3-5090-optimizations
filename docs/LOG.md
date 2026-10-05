@@ -443,3 +443,8 @@ noise), verdict (kept / reverted / neutral), commit.
   -0.1%; outputs differ at near-ties (11/12, 9/12 identical). Dropped (neutral for MTP5, breaks round identity).
 - Total: MTP4 176.9 -> 184.3 (+4.2%), MTP5 177.5 -> 184.6 (+4.0%), 32k 143.5 -> 148.5 (+3.5%) / 137.65 -> 142.4
   (+3.5%), plain +3.8%; round 17.93 -> 17.19 ms (ctx 0), 19.05 -> 18.40 (32k), 21.12 at 128k; unprofiled idle 0.92 -> 0.28.
+
+## 2026-10-05 — consolidation (HANDOFF items 4, graph hygiene, bench decode path, re-baseline)
+- Item 4: removed the opt-in INT8 weight cache (`EXL3_PREFILL_INT8_WCACHE_GB`, affc9d9): `exl3.py` / `exl3_int8.py` are
+  back to their pre-affc9d9 state (no other code used it; off by default). `correctness --strict` PASS bit-exact
+  (`results/correctness/20261005T125229Z_rm-wcache.json`).
