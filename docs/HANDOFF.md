@@ -128,6 +128,12 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
 7. ~~**Open user decision: qattn prefill at short context.**~~ **Resolved 2026-10-05 by 18:** with v2, Triton is −0.2%
    [−0.5, −0.1] at 2k and −0.8% at 8k vs qattn (4 rounds, `results/prefill_ab/r18_item7_short_ab.jsonl`) and further
    behind at longer contexts. There is no crossover, so qattn stays on at all lengths and needs no gating.
+7a. **Prefill gap closing (from 19, ranked).** About 1.65× behind ninfer at 32k. ~52 ms per chunk of that comes from ninfer's FP4 MLP and can't be closed within our KL budget; the other ~119 ms is closable implementation work.
+   1. 8-bit GEMM efficiency: 128×256 tiles, and sibling GEMMs merged through shared activation quantization. Est. +3–6% at every length.
+   2. Attention rework: 128 query rows per block (bit-exact); q quantized to a single int8 (needs a numerics study). Est. +5% at 32k, +13% at 128k.
+   3. Elementwise fusions for the INT8 path: SwiGLU epilogue, norm plus quant, residual into down/o, rope. Est. +3%.
+   4. Weight rebuild streamed into the GEMM through L2. Est. +3.5% at 2k, about +1% elsewhere.
+   5. GDN small ops. Est. +0.5%.
 8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
 9. **Non-code levers, user's call:**
    - Raise the power limit from 475 W toward 575 W; prefill is power-bound (18 §3: the cap costs the GEMMs ~3% clock
