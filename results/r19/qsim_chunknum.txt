@@ -1,0 +1,6 @@
+qsim_base.log CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true}
+qsim_fp8g32.log CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": false, "mean_kl": 0.00044867716496810317, "max_kl": 0.007160980254411697, "top1": 0.99609375, "max_abs_dlogit": 0.5416259765625}}
+qsim_fp8row.log CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": false, "mean_kl": 0.0006331465556286275, "max_kl": 0.011149208061397076, "top1": 0.9921875, "max_abs_dlogit": 0.625}}
+qsim_i8g32.log CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": false, "mean_kl": 0.00024505413603037596, "max_kl": 0.00365916034206748, "top1": 1.0, "max_abs_dlogit": 0.4375}}
+qsim_i8row.log CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": false, "mean_kl": 0.00025971271679736674, "max_kl": 0.0059728799387812614, "top1": 1.0, "max_abs_dlogit": 0.6171875}}
+qsim_triton.log CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": false, "mean_kl": 0.0002648687514010817, "max_kl": 0.007331464905291796, "top1": 1.0, "max_abs_dlogit": 0.37109375}}

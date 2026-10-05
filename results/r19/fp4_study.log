@@ -1,0 +1,16 @@
+400 prefill linears, 48.7 GFLOP/token; types: ['linear_attn.in_proj_qkv', 'linear_attn.in_proj_z', 'linear_attn.out_proj', 'mlp.down_proj', 'mlp.gate_proj', 'mlp.up_proj', 'self_attn.k_proj', 'self_attn.o_proj', 'self_attn.q_proj', 'self_attn.v_proj']
+  [fp4] window 0 done (7 policies, 30 s)
+  [fp4] window 40000 done (7 policies, 60 s)
+  [fp4] window 80000 done (7 policies, 90 s)
+  [fp4] window 120000 done (7 policies, 120 s)
+
+4-bit formats (4 x 2048)
+policy                                          meanKL    p99KL    maxKL    top1      PPL   dPPL%
+h:i8b128:i8b128                               3.05e-03   0.0337   0.1538  0.9849   2.8000  +0.201
+h:nvfp4:nvfp4                                 5.13e-01   4.2859  13.0265  0.7590   3.8436 +37.550
+h:mxfp4:mxfp4                                 6.92e-01   5.4826  12.5830  0.7195   4.2589 +52.410
+h:nvfp4:i8b128                                2.98e-01   2.8404   6.5552  0.8181   3.2973 +18.001
+h:i8b128:nvfp4                                3.06e-01   3.1780   9.1311  0.8246   3.3183 +18.751
+h:i4b32:i4b32                                 5.20e-01   4.4287   9.6879  0.7550   3.8902 +39.218
+mlp=h:nvfp4:nvfp4, rest=h:i8b128:i8b128       3.69e-01   3.6117  11.3927  0.8041   3.3965 +21.551
+wrote /workspace/results/numerics/20261005T233957Z_int8_study.json

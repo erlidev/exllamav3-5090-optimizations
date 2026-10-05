@@ -1,0 +1,14 @@
+s8 m16n8k32 s32                    970.9 T(FL)OPS burst   err=no error
+    sustained 3.01 s:   970.5 T(FL)OPS   255.2 W   2820 MHz  0.263 pJ/op
+e4m3 f8f6f4 f32 (plain)            484.4 T(FL)OPS burst   err=no error
+    sustained 3.00 s:   486.0 T(FL)OPS   203.0 W   2820 MHz  0.418 pJ/op
+e4m3 mxf8f6f4 unit-scale f32       968.7 T(FL)OPS burst   err=no error
+    sustained 3.00 s:   969.0 T(FL)OPS   305.9 W   2820 MHz  0.316 pJ/op
+f16 m16n8k16 f16acc                483.9 T(FL)OPS burst   err=no error
+    sustained 3.00 s:   484.6 T(FL)OPS   233.4 W   2812 MHz  0.482 pJ/op
+f16 m16n8k16 f32acc                242.2 T(FL)OPS burst   err=no error
+    sustained 3.01 s:   242.9 T(FL)OPS   195.2 W   2820 MHz  0.803 pJ/op
+e2m1 mxf4nvf4 4X ue4m3 f32        1943.2 T(FL)OPS burst   err=no error
+    sustained 3.01 s:  1941.0 T(FL)OPS   262.9 W   2820 MHz  0.135 pJ/op
+e2m1 f8f6f4 (plain) f32            485.0 T(FL)OPS burst   err=no error
+    sustained 3.00 s:   486.2 T(FL)OPS   198.9 W   2820 MHz  0.409 pJ/op
