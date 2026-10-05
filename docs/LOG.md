@@ -466,3 +466,10 @@ noise), verdict (kept / reverted / neutral), commit.
   VRAM: CUDA's graph memory pool stays at 32 MiB for 1..8 graphs (shared; cudaDeviceGraphMemAttribute), plus static
   outputs per graph (rows x 248,320 x 2 B: 0.5 MiB at S=1, 2.4 MiB at S=5, <= 7.6 MiB at 16 rows); device used flat
   after the 8th capture. Note: CUDA keeps the 32 MiB graph pool after reset()/unload until cudaDeviceGraphMemTrim.
+- Bench harness: `measure.decode_pass` (bench run decode / S=5 / bs4-8, fwd_ab) now passes Generator-identical paged
+  params (pinned block table padded to 16 pages, pinned lengths/positions/ids, stable recurrent slots across warmup +
+  reps, MTP verifier export on verify) -> takes the model-level forward graph like production; `details.fwd_graph_keys`
+  records it; `EXL3OPT_DECODE_PATH=legacy` = old batch_shape method. Smoke: graphs for (1,1), (1,5), (4,1); decode ctx0
+  78.6 tok/s (legacy-method baselines ~76.4). Full suite gains the `bench spec` metrics (spec.py refactored into
+  measure_e2e / measure_context / draft_side_bytes, reused): MTP4/MTP5/plain e2e 12x512, MTP4/MTP5 @32k, draft-side
+  VRAM at the production config (smoke: 0.632 / 0.634 GiB = 15's values). Full loads via load_spec (-ndt 5, 8 slots).

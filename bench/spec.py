@@ -41,7 +41,7 @@ def _gb(b) -> float | None:
     return None if b is None else round(b / GiB, 3)
 
 
-def load_spec(draft: str, cache_size: int, max_history: int):
+def load_spec(draft: str, cache_size: int, max_history: int, max_batch_size: int = 1):
     """Target + draft through model_init (same path as bench.model.load / TabbyAPI), recording the allocation of
     each Model.load (draft first, as model_init does). Returns (objects, accounting)."""
     import torch
@@ -52,7 +52,7 @@ def load_spec(draft: str, cache_size: int, max_history: int):
     parser = argparse.ArgumentParser()
     model_init.add_args(parser, add_draft_model_args = True, default_chunk_size = CHUNK_SIZE)
     argv = ["-m", DEFAULT_MODEL, "-cs", str(cache_size), "-cq", CACHE_QUANT, "-chunk_size", str(CHUNK_SIZE),
-            "-ambs", "1", "-nw"]
+            "-ambs", str(max_batch_size), "-nw"]
     if draft == "mtp":
         argv += ["--mtp"]
     elif draft != "none":
@@ -284,6 +284,98 @@ def context_prompt(tokenizer, ctx: int, prompts: list[dict], i: int = 0):
 
 # ---------------------------------------------------------------------------------------------------------------
 
+def measure_e2e(S, prompts: list[dict], ids: dict, ndt: int, dyn: bool, tokens: int, reps: int, ref: dict | None = None):
+    """End-to-end greedy generations of every prompt (`tokens` new tokens each, `reps` reps) at draft length ndt
+    (0 = plain). Returns (metrics, details {summary, prompts}, summary line)."""
+    metrics = {}
+    cname = "plain" if not ndt else f"{'dyn' if dyn else ''}{ndt}"
+    t_cfg = time.perf_counter()
+    generate(S, ids[prompts[0]["name"]], tokens, ndt, dyn)  # warmup (graphs, draft path, sampler)
+    per_rep_wall = [0.0] * reps
+    rounds_all, cfg_det = [], {}
+    tau_per_prompt = []
+    for p in prompts:
+        n = p["name"]
+        runs = [generate(S, ids[n], tokens, ndt, dyn, top2 = (ndt == 0 and i == 0))
+                for i in range(reps)]
+        for i, r in enumerate(runs):
+            per_rep_wall[i] += r["wall_s"]
+        hashes = sorted({tuple(r["tokens"]) for r in runs}, key = lambda t: t[:4])
+        d = {"prompt_tokens": runs[0]["prompt_tokens"], "reproducible_across_reps": len(hashes) == 1,
+             "decode_tok_s": [round(r["decode_tok_s"], 2) for r in runs],
+             "tokens": runs[0]["tokens"]}
+        if ndt == 0:
+            d["top2_tokens"], d["top2_probs"] = runs[0]["top2_tokens"], [[round(x, 5) for x in pp] for pp in runs[0]["top2_probs"]]
+        else:
+            st = accept_stats(runs[0]["rounds"], ndt)
+            d.update(st)
+            rounds_all += runs[0]["rounds"]
+            tau_per_prompt.append(st["tau"])
+            if ref is not None and n in ref:
+                d["vs_plain"] = compare_to_plain(runs[0]["tokens"], ref[n])
+        cfg_det[n] = d
+    total_new = tokens * len(prompts)
+    metrics[f"spec_e2e_tok_s[{cname}]"] = _stat([total_new / t for t in per_rep_wall], "tok/s")
+    summ = {"e2e_tok_s_reps": [round(total_new / t, 2) for t in per_rep_wall]}
+    if ndt:
+        summ.update(accept_stats(rounds_all, ndt))
+        summ["tau_per_prompt"] = [round(t, 3) for t in tau_per_prompt]
+        sd = statistics.stdev(tau_per_prompt) if len(tau_per_prompt) > 1 else 0.0
+        summ["tau_prompt_mean"] = statistics.mean(tau_per_prompt)
+        summ["tau_prompt_sem"] = sd / len(tau_per_prompt) ** 0.5
+        metrics[f"spec_tau[{cname}]"] = _stat([summ["tau"]], "tok/round")
+        metrics[f"spec_acceptance[{cname}]"] = _stat([summ["acceptance"]], "frac")
+        if ref is not None:
+            vs = [cfg_det[n]["vs_plain"] for n in cfg_det if "vs_plain" in cfg_det[n]]
+            summ["lossless"] = {
+                "identical": sum(v["identical"] for v in vs), "compared": len(vs),
+                "divergences": [{"prompt": n, **{k: cfg_det[n]["vs_plain"][k] for k in
+                                 ("first_divergence", "top2_gap", "spec_took_plain_2nd", "plain_top2_probs")}}
+                                for n in cfg_det if "vs_plain" in cfg_det[n] and not cfg_det[n]["vs_plain"]["identical"]],
+            }
+    summ["reproducible_across_reps"] = all(d["reproducible_across_reps"] for d in cfg_det.values())
+    line = f" -- {cname:6s} e2e {metrics[f'spec_e2e_tok_s[{cname}]']['median']:.1f} tok/s"
+    if ndt:
+        line += (f", tau {summ['tau']:.3f} (prompt mean {summ['tau_prompt_mean']:.3f} ± {summ['tau_prompt_sem']:.3f}"
+                 f" sem), acceptance {summ['acceptance']:.3f}")
+        if "lossless" in summ:
+            line += f", identical to plain {summ['lossless']['identical']}/{summ['lossless']['compared']}"
+    return metrics, {"summary": summ, "prompts": cfg_det}, line + f"  [{time.perf_counter() - t_cfg:.0f} s]"
+
+
+def measure_context(S, prompts: list[dict], ctx: int, ndt: int, dyn: bool, ctx_tokens: int, ctx_prompts: int,
+                    cache_size: int) -> dict:
+    """Generations of `ctx_tokens` after a workload excerpt of `ctx` tokens + one of the context instructions
+    (`ctx_prompts` of them, halved at >= 100k): pooled decode tok/s, tau, peak memory."""
+    assert ctx + ctx_tokens + 512 <= cache_size, f"context {ctx} does not fit the cache"
+    n_inst = ctx_prompts if ctx < 100000 else max(1, ctx_prompts // 2)
+    runs = [generate(S, context_prompt(S.tokenizer, ctx, prompts, i), ctx_tokens, ndt, dyn,
+                     track_peak = True) for i in range(n_inst)]
+    gen_time = sum(r["new_tokens"] / r["decode_tok_s"] for r in runs)
+    d = {"prompt_tokens": runs[0]["prompt_tokens"], "n_prompts": n_inst,
+         "ttft_s": round(statistics.median(r["ttft_s"] for r in runs), 3),
+         "decode_tok_s": round(sum(r["new_tokens"] for r in runs) / gen_time, 2),
+         "decode_tok_s_per_prompt": [round(r["decode_tok_s"], 2) for r in runs],
+         "peak_allocated": max(r["peak_allocated"] for r in runs),
+         "peak_reserved": max(r["peak_reserved"] for r in runs),
+         "mem_after": runs[-1]["mem_after"]}
+    if ndt:
+        d.update(accept_stats(sum((r["rounds"] for r in runs), []), ndt))
+        d["tau_per_prompt"] = [round(accept_stats(r["rounds"], ndt)["tau"], 3) for r in runs]
+    print(f" -- ctx {ctx:6d} ({d['prompt_tokens']} tok, {n_inst} prompts): decode {d['decode_tok_s']:.1f} tok/s"
+          + (f", tau {d['tau']:.3f}" if ndt else "")
+          + f", peak alloc {_gb(d['peak_allocated'])} GiB, peak reserved {_gb(d['peak_reserved'])} GiB, "
+            f"device used after {_gb(d['mem_after']['device_used'])} GiB", flush = True)
+    return d
+
+
+def draft_side_bytes(acct: dict, ndt: int) -> int:
+    """Draft-side VRAM of draft length ndt: draft weights + draft KV cache + the target's extra recurrent-state
+    history for ndt (vs history 0), as in 11 / 15"""
+    hist = acct["recurrent_history_bytes"][str(ndt)] - acct["recurrent_history_bytes"]["0"]
+    return acct["draft_weights"] + acct["draft_cache_kv"] + hist
+
+
 def main(args) -> int:
     import torch
     from . import env, report
@@ -315,62 +407,13 @@ def main(args) -> int:
     ids = {p["name"]: prompt_ids(S.tokenizer, p) for p in prompts}
 
     for ndt, dyn in (configs if not args.no_e2e else []):
+        m, det, line = measure_e2e(S, prompts, ids, ndt, dyn, args.tokens, args.reps, ref)
+        metrics.update(m)
         cname = "plain" if not ndt else f"{'dyn' if dyn else ''}{ndt}"
-        t_cfg = time.perf_counter()
-        generate(S, ids[prompts[0]["name"]], args.tokens, ndt, dyn)  # warmup (graphs, draft path, sampler)
-        per_rep_wall = [0.0] * args.reps
-        rounds_all, cfg_det = [], {}
-        tau_per_prompt = []
-        for p in prompts:
-            n = p["name"]
-            runs = [generate(S, ids[n], args.tokens, ndt, dyn, top2 = (ndt == 0 and i == 0))
-                    for i in range(args.reps)]
-            for i, r in enumerate(runs):
-                per_rep_wall[i] += r["wall_s"]
-            hashes = sorted({tuple(r["tokens"]) for r in runs}, key = lambda t: t[:4])
-            d = {"prompt_tokens": runs[0]["prompt_tokens"], "reproducible_across_reps": len(hashes) == 1,
-                 "decode_tok_s": [round(r["decode_tok_s"], 2) for r in runs],
-                 "tokens": runs[0]["tokens"]}
-            if ndt == 0:
-                d["top2_tokens"], d["top2_probs"] = runs[0]["top2_tokens"], [[round(x, 5) for x in pp] for pp in runs[0]["top2_probs"]]
-            else:
-                st = accept_stats(runs[0]["rounds"], ndt)
-                d.update(st)
-                rounds_all += runs[0]["rounds"]
-                tau_per_prompt.append(st["tau"])
-                if ref is not None and n in ref:
-                    d["vs_plain"] = compare_to_plain(runs[0]["tokens"], ref[n])
-            cfg_det[n] = d
-        total_new = args.tokens * len(prompts)
-        metrics[f"spec_e2e_tok_s[{cname}]"] = _stat([total_new / t for t in per_rep_wall], "tok/s")
-        summ = {"e2e_tok_s_reps": [round(total_new / t, 2) for t in per_rep_wall]}
-        if ndt:
-            summ.update(accept_stats(rounds_all, ndt))
-            summ["tau_per_prompt"] = [round(t, 3) for t in tau_per_prompt]
-            sd = statistics.stdev(tau_per_prompt) if len(tau_per_prompt) > 1 else 0.0
-            summ["tau_prompt_mean"] = statistics.mean(tau_per_prompt)
-            summ["tau_prompt_sem"] = sd / len(tau_per_prompt) ** 0.5
-            metrics[f"spec_tau[{cname}]"] = _stat([summ["tau"]], "tok/round")
-            metrics[f"spec_acceptance[{cname}]"] = _stat([summ["acceptance"]], "frac")
-            if ref is not None:
-                vs = [cfg_det[n]["vs_plain"] for n in cfg_det if "vs_plain" in cfg_det[n]]
-                summ["lossless"] = {
-                    "identical": sum(v["identical"] for v in vs), "compared": len(vs),
-                    "divergences": [{"prompt": n, **{k: cfg_det[n]["vs_plain"][k] for k in
-                                     ("first_divergence", "top2_gap", "spec_took_plain_2nd", "plain_top2_probs")}}
-                                    for n in cfg_det if "vs_plain" in cfg_det[n] and not cfg_det[n]["vs_plain"]["identical"]],
-                }
-        summ["reproducible_across_reps"] = all(d["reproducible_across_reps"] for d in cfg_det.values())
-        details["generate"][cname] = {"summary": summ, "prompts": cfg_det}
+        details["generate"][cname] = det
         if ndt == 0:
-            details["generate"].update(cfg_det)  # flat per-prompt layout, used as --ref by later runs
-        line = f" -- {cname:6s} e2e {metrics[f'spec_e2e_tok_s[{cname}]']['median']:.1f} tok/s"
-        if ndt:
-            line += (f", tau {summ['tau']:.3f} (prompt mean {summ['tau_prompt_mean']:.3f} ± {summ['tau_prompt_sem']:.3f}"
-                     f" sem), acceptance {summ['acceptance']:.3f}")
-            if "lossless" in summ:
-                line += f", identical to plain {summ['lossless']['identical']}/{summ['lossless']['compared']}"
-        print(line + f"  [{time.perf_counter() - t_cfg:.0f} s]", flush = True)
+            details["generate"].update(det["prompts"])  # flat per-prompt layout, used as --ref by later runs
+        print(line, flush = True)
 
     res["vram"]["mem_after_sweep"] = _mem()
 
@@ -379,26 +422,8 @@ def main(args) -> int:
         ndt, dyn = (_ndt_spec(args.ctx_ndt) if args.ctx_ndt else ndts[0]) if ndts else (0, False)
         res["context_ndt"] = ("dyn" if dyn else "") + str(ndt) if ndt else "plain"
         for ctx in contexts:
-            assert ctx + args.ctx_tokens + 512 <= args.cache_size, f"context {ctx} does not fit the cache"
-            n_inst = args.ctx_prompts if ctx < 100000 else max(1, args.ctx_prompts // 2)
-            runs = [generate(S, context_prompt(S.tokenizer, ctx, prompts, i), args.ctx_tokens, ndt, dyn,
-                             track_peak = True) for i in range(n_inst)]
-            gen_time = sum(r["new_tokens"] / r["decode_tok_s"] for r in runs)
-            d = {"prompt_tokens": runs[0]["prompt_tokens"], "n_prompts": n_inst,
-                 "ttft_s": round(statistics.median(r["ttft_s"] for r in runs), 3),
-                 "decode_tok_s": round(sum(r["new_tokens"] for r in runs) / gen_time, 2),
-                 "decode_tok_s_per_prompt": [round(r["decode_tok_s"], 2) for r in runs],
-                 "peak_allocated": max(r["peak_allocated"] for r in runs),
-                 "peak_reserved": max(r["peak_reserved"] for r in runs),
-                 "mem_after": runs[-1]["mem_after"]}
-            if ndt:
-                d.update(accept_stats(sum((r["rounds"] for r in runs), []), ndt))
-                d["tau_per_prompt"] = [round(accept_stats(r["rounds"], ndt)["tau"], 3) for r in runs]
+            d = measure_context(S, prompts, ctx, ndt, dyn, args.ctx_tokens, args.ctx_prompts, args.cache_size)
             details["context"][str(ctx)] = d
-            print(f" -- ctx {ctx:6d} ({d['prompt_tokens']} tok, {n_inst} prompts): decode {d['decode_tok_s']:.1f} tok/s"
-                  + (f", tau {d['tau']:.3f}" if ndt else "")
-                  + f", peak alloc {_gb(d['peak_allocated'])} GiB, peak reserved {_gb(d['peak_reserved'])} GiB, "
-                    f"device used after {_gb(d['mem_after']['device_used'])} GiB", flush = True)
 
     res["metrics"] = metrics
     res["details"] = details

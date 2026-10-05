@@ -3,6 +3,7 @@ test recurrent states) and eval/spec_decode.py (end-to-end Generator with an MTP
 from __future__ import annotations
 
 import hashlib
+import os
 import statistics
 import time
 
@@ -77,51 +78,122 @@ def measure_prefill(L: Loaded, lengths: list[int], reps: int, warmup: bool = Tru
 
 # ---------------------------------------------------------------------------------------------------------------
 # Forward-level decode (bs 1 or batched, S tokens per step)
+#
+# Default ("paged"): model.forward gets the parameters exactly as Generator.iterate_gen builds them (pinned block table
+# padded to a multiple of 16 pages, pinned cache lengths, RoPE positions where the model uses position offsets,
+# recurrent states with stable slots, pinned input ids, the MTP verifier's export request on verify steps). That is
+# the production path, including the model-level forward graph (exllamav3/model/fwd_graph.py).
+# EXL3OPT_DECODE_PATH=legacy restores the pre-2026-10-05 method (contiguous `batch_shape` paging as upstream
+# eval/perf.py), which never takes the model-level graph; use it only to compare against older results.
+
+DECODE_PATH = os.environ.get("EXL3OPT_DECODE_PATH", "paged")
+
+
+def _pinned(shape, dtype):
+    return torch.zeros(shape, dtype = dtype, pin_memory = True)
+
 
 @torch.inference_mode()
 def decode_pass(L: Loaded, depth: int, steps: int, seqlen: int = 1, bsz: int = 1, history: bool = False,
-                ids_offset: int = 0) -> float:
+                ids_offset: int = 0, states: list | None = None, span_steps: int | None = None) -> float:
     """`steps` forward passes of `seqlen` tokens per sequence starting at context depth `depth` (KV positions
     < depth hold whatever an earlier prefill wrote; recurrent states are test states). Each step does argmax +
-    host readback, i.e. one sync per step like a real sampling loop. Returns steps/s."""
+    host readback, i.e. one sync per step like a real sampling loop. Returns steps/s.
+    `states`: recurrent test states to reuse (their slots are part of the forward-graph key, so the caller keeps
+    them across warmup and reps); `span_steps`: steps the cache span is sized for (same block-table width for the
+    warmup and the measured passes)."""
     model, cache = L.model, L.cache
     recurrent = model.caps.get("recurrent_states", False)
-    states = [cache.get_test_state(depth) for _ in range(bsz)] if recurrent else None
-    span = _rup(depth + steps * seqlen + 1)
+    own_states = states is None
+    if own_states:
+        states = [cache.get_test_state(depth) for _ in range(bsz)] if recurrent else None
+    elif states:
+        for s in states:
+            s.position = depth
+    span = _rup(depth + (span_steps or steps) * seqlen + 1)
     ids_all = workload_ids(L.tokenizer, ids_offset + depth + steps * seqlen + bsz)
+
+    legacy = DECODE_PATH == "legacy"
+    if not legacy:
+        # Generator.iterate_gen layout: row b owns its own page range, width padded to 16 pages
+        npages = span // PAGE
+        width = -(-npages // 16) * 16
+        block_table = _pinned((bsz, width), torch.int32)
+        for b in range(bsz):
+            block_table[b, :npages] = torch.arange(b * npages, (b + 1) * npages, dtype = torch.int32)
+        assert bsz * npages * PAGE <= cache.max_num_tokens, "decode span does not fit the cache"
+        cache_seqlens = _pinned((bsz,), torch.int32)
+        positions = _pinned((bsz,), torch.int32) if "mrope" in model.caps else None
+        ids_staging = _pinned((bsz, seqlen), torch.long)
+        verifier = {}
+        if history and L.draft_model is not None:
+            verifier = dict(L.draft_model.draft_verifier_params)
+
     _sync()
     t0 = time.perf_counter()
     for i in range(steps):
         a = ids_offset + depth + i * seqlen
         ids = torch.cat([ids_all[:, a + b: a + b + seqlen] for b in range(bsz)], dim = 0)
-        params = {
-            "attn_mode": "flash_attn",
-            "cache": cache,
-            "past_len": depth + i * seqlen,
-            "batch_shape": (bsz, span),
-            "recurrent_states": states,
-        }
-        if history:
-            params["recurrent_history"] = True
+        if legacy:
+            params = {
+                "attn_mode": "flash_attn",
+                "cache": cache,
+                "past_len": depth + i * seqlen,
+                "batch_shape": (bsz, span),
+                "recurrent_states": states,
+            }
+            if history:
+                params["recurrent_history"] = True
+        else:
+            ids = ids_staging.copy_(ids)
+            cache_seqlens.fill_(depth + i * seqlen)
+            if positions is not None:
+                positions.fill_(depth + i * seqlen)
+            params = {
+                "attn_mode": "flash_attn",
+                "block_table": block_table,
+                "cache": cache,
+                "cache_seqlens": cache_seqlens,
+                "recurrent_states": states,
+                "indexed_embeddings": [],
+                "positions": positions,
+                "recurrent_history": history,
+                "pinned_staging": True,
+                **verifier,
+            }
         logits = model.forward(ids, params)
         if history and states:
             for s in states:
                 s.rewind(0)  # what the generator does after a fully accepted verify window
         sample = torch.argmax(logits, dim = -1).cpu()  # host readback = sync, as in a sampling loop
-        del logits, sample
+        del logits, sample, params
     dt = time.perf_counter() - t0
-    if states:
+    if own_states and states:
         for s in states:
             s.free()
     return steps / dt
 
 
+def graph_keys(L: Loaded) -> list:
+    """(bsz, seqlen) of the model-level forward graphs currently captured (empty: the per-layer path ran)"""
+    fg = L.model.__dict__.get("fwd_graphs")
+    return sorted({(k[0], k[1]) for k in fg.graphs}) if fg is not None else []
+
+
+@torch.inference_mode()
 def measure_decode(L: Loaded, depths: list[int], steps: int, reps: int, seqlen: int = 1, bsz: int = 1,
                    history: bool = False, name: str | None = None, unit: str = "tok/s") -> dict:
     res = {}
+    recurrent = L.model.caps.get("recurrent_states", False)
     for depth in depths:
-        decode_pass(L, depth, max(4, steps // 4), seqlen, bsz, history)  # warmup at this depth/shape
-        rates = [decode_pass(L, depth, steps, seqlen, bsz, history) for _ in range(reps)]
+        states = [L.cache.get_test_state(depth) for _ in range(bsz)] if recurrent else None
+        try:
+            kw = {"states": states, "span_steps": steps}
+            decode_pass(L, depth, max(4, steps // 4), seqlen, bsz, history, **kw)  # warmup (incl. graph capture)
+            rates = [decode_pass(L, depth, steps, seqlen, bsz, history, **kw) for _ in range(reps)]
+        finally:
+            for s in states or []:
+                s.free()
         if unit == "tok/s":
             rates = [r * bsz * seqlen for r in rates]
         res[f"{name}@{depth}"] = stat(rates, unit)

@@ -49,7 +49,7 @@ Runtimes below are with a warm JIT/Triton cache and the model files in the host 
 | Command | Runtime | Output |
 |---|---|---|
 | `run --suite quick [--tag T] [--compare results/baseline.json] [--reps N]` | ~70 s total (load 4 s + warmup 1 s) | `results/<ts>_<tag>.json` |
-| `run --suite full` | ~6 min | same |
+| `run --suite full` | ~20 min (the spec section is ~13 min of it) | same |
 | `correctness [--update-reference] [--strict] [--tag T]` | ~16 s | `results/correctness/<ts>_<tag>.json`; exit 1 on failure |
 | `profile --mode decode\|mtp\|prefill [--steps 20] [--context 512] [--seqlen 5] [--trace] [--nsys]` | ~15 s | `results/profiles/<ts>_<tag>.json` |
 | `kernels [--m 1,2,4,5,8,16,64,2048] [--iters 50] [--compare K.json]` | ~6 s | `results/kernels/<ts>_<tag>.json` |
@@ -66,7 +66,9 @@ Files: `bench/model.py` (loading via `exllamav3.model_init.init`, workload text,
 `model_init.init` with `-cq 8,8 -chunk_size 2048 --mtp -ndt 4` (+ `model.warmup()` timed separately); the
 vision component is never instantiated. `PYTORCH_CUDA_ALLOC_CONF=backend:cudaMallocAsync` is set by default to
 mirror TabbyAPI's `cuda_malloc_async: true` (`EXL3OPT_ALLOC=native` opts out). Quick: cache 40960 tokens,
-1 recurrent-state slot (model_init default). Full: cache 132096 tokens, 8 slots (needed for bs 4/8).
+1 recurrent-state slot (model_init default). Full: cache 132096 tokens, 8 slots (needed for bs 4/8), loaded through
+`bench.spec.load_spec` (same `model_init` path plus per-load VRAM accounting) with `-ndt 5`, i.e. recurrent history
+for the MTP5 measurements; the `mtp_*` metrics still draft 4 tokens.
 
 ## What each metric is
 - `prefill_tok_s@N`: one chunked (2048) prefill pass from position 0 to the largest N with a fresh recurrent
@@ -74,15 +76,31 @@ mirror TabbyAPI's `cuda_malloc_async: true` (`EXL3OPT_ALLOC=native` opts out). Q
   so one pass yields all lengths. Warmup: 2 chunks with the same `batch_shape` (first use of a shape costs ~1 s).
   3 passes, median.
 - `decode_bs1_tok_s@D`: 64 `model.forward` steps of 1 token at context depth D (KV < D comes from the preceding
-  prefill; GDN states are test states, as upstream `eval/perf.py`), argmax + host readback each step.
-- `fwd_s5_per_s@D`: same with 5 tokens per forward and `recurrent_history=True` + `state.rewind(0)`, i.e. the MTP
-  verify step (forward passes per second, not tokens).
-- `decode_bs{4,8}_tok_s@D` (full): batched decode, total tokens/s.
+  prefill; GDN states are test states, as upstream `eval/perf.py`), argmax + host readback each step. **Since
+  2026-10-05 the forward gets the parameters exactly as `Generator.iterate_gen` builds them** (paged: pinned block
+  table padded to 16 pages with one page range per row, pinned cache lengths, RoPE positions for models with position
+  offsets, pinned input ids, `pinned_staging`, recurrent states whose slots stay fixed across the warmup and the reps),
+  so it takes the production path including the model-level forward graph (16 §4); the 16-step warmup captures the
+  graph. `details.fwd_graph_keys` lists the (bsz, seqlen) shapes that ran as graphs. Older results used contiguous
+  `batch_shape` paging (upstream `eval/perf.py`), which never takes the forward graph; `EXL3OPT_DECODE_PATH=legacy`
+  restores that method for comparisons with them (`results/baseline_v154.json` and later use the paged path).
+- `fwd_s5_per_s@D`: same with 5 tokens per forward and `recurrent_history=True` + `state.rewind(0)`, plus the MTP
+  draft's verifier parameters (hidden-state export), i.e. the MTP verify step (forward passes per second, not tokens).
+- `decode_bs{4,8}_tok_s@D` (full): batched decode, total tokens/s (paged, one page range and recurrent slot per row,
+  as concurrent Generator jobs).
 - `mtp_*[prompt]`: fresh `Generator` per rep (fresh page table, so no prompt-cache reuse), `GreedySampler`, MTP
   draft 4, no stop conditions → exactly 256 new tokens. `decode_tok_s` = new tokens / `time_generate`,
   `ttft_ms` = enqueue + prefill time, `acceptance` = accepted / (accepted + rejected) draft tokens,
   `mtp_e2e_tok_s[all]` = 3×256 tokens / summed wall time. Output token hashes go to `details.generate`
   (identical hash = identical greedy output). Full adds `plain_*` (no draft).
+- Full only, the `bench spec` production metrics (same functions and prompts as `bench spec`, see below):
+  `spec_e2e_tok_s[plain|4|5]` (12 prompts x 512 tokens, `--reps` reps, wall time incl. TTFT), `spec_tau[4|5]`,
+  `spec_acceptance[4|5]`; `spec_ctx_decode_tok_s@32768[4|5]` / `spec_ctx_tau@32768[4|5]` (4 generations of 384 tokens
+  after a 32,768-token workload excerpt, pooled; min/max = per prompt); `vram_draft_side_gib[4|5]` = draft weights +
+  draft KV cache + the target's extra recurrent history for that draft length, **stated for the production config**
+  (153,600-token cache, one recurrent slot) from the measured components (draft KV bytes per token x 153,600, history
+  per slot), so it is comparable with `bench spec` / 15. Details (VRAM accounting, per-prompt token hashes, context
+  peaks) go to `details.spec`.
 - Every result has `env` (git commit + dirty-diff hash from `.gitinfo.json` written by `scripts/sync.sh`, since
   the server copy has no `.git`; content hash of the exllamav3 sources; versions; env vars), `gpu_before` /
   `gpu_after` (clocks, power limit, temperature, throttle reasons, other compute apps), `model`, `timings`.
@@ -251,7 +269,8 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
 - `python -m bench.fwd_ab [--seqlens 1,5] [--depths 0,32768] [--ndt 4]`: forward-level decode (S=1) / verify (S>1, recurrent
   history + rewind) passes per second, one `FWD` JSON line; `bash bench/fwd_ab.sh OUT "ARGS" ROUNDS "envA" "envB"` alternates
   processes (env toggles are per process), `python -m bench.fwd_ab --summary OUT` prints medians + paired deltas (local).
-  `--ndt` sets the loaded draft length, i.e. the recurrent history depth (S <= ndt + 1).
+  `--ndt` sets the loaded draft length, i.e. the recurrent history depth (S <= ndt + 1). Uses `measure.decode_pass`, i.e. the paged
+  Generator-path parameters (model-level forward graph) since 2026-10-05; results before that are per-layer-graph only.
 - `python -m bench.smallm_test [--m 3,...,8]`: small-M int8 GEMV on real layers: each row of an M-row call vs separate M=1
   calls (exact when both use the same k-slicing), relative RMS vs the dequantized fp32 product, and M=1 outputs before/after
   (the shared workspace's completion counters must stay clean). Set `EXL3_GEMV_SMALLM=8` to cover m = 7, 8.
@@ -280,8 +299,13 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
 - `python -m bench.spec_ident A.json B.json` (local): token identity per prompt and verify-round counts of two spec runs.
 - Toggles: `EXL3_SPEC_DEVICE_DRAFT=0`, `EXL3_SPEC_BATCH_ACCEPT=0`, `EXL3_EMBED_DEVICE_IDS=0` (host round trips in the
   draft loop / acceptance), `EXL3_FWD_GRAPH=0` (model-level forward graph; `EXL3_FWD_GRAPH_DEBUG=1` reports refused captures).
-- The forward graph only applies to paged calls (block table + cache lengths, as the Generator makes them): `bench run`
-  decode and `fwd_ab` (which pass `batch_shape`) still measure the per-layer-graph path. Under CUPTI (`mtp_profile` prof
+- The forward graph only applies to paged calls (block table + cache lengths, as the Generator makes them). Since
+  2026-10-05 `bench run` decode / S=5 and `fwd_ab` pass Generator-identical paged parameters and measure it
+  (`EXL3OPT_DECODE_PATH=legacy`: the old `batch_shape` method, per-layer graphs only). Under CUPTI (`mtp_profile` prof
   pass) a graphed verify shows ~0.6 ms of tracing-induced gaps; use the timer pass (unprofiled wall) for it.
+- Graph cache bound: at most 8 graphs (LRU; key = bsz, rows, block-table width in 16-page steps, cache, recurrent
+  slots, history/replay mode, exports), <= 16 rows each. Device memory: CUDA's graph memory pool is shared by the
+  graphs (32 MiB for 1-8 graphs here) plus static outputs (logits rows x vocab x 2 B: 0.5 / 2.4 MiB at S = 1 / 5).
+  Captured tensors never outlive their capture, so evictions and exit print no cudaMallocAsync warnings.
 - The table registration of the device-side embedding lookup (~0.09 s for a 2.5 GB bf16 table) happens when a Generator
   with an MTP draft is created; measure after that.
