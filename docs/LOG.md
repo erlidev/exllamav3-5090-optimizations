@@ -448,3 +448,21 @@ noise), verdict (kept / reverted / neutral), commit.
 - Item 4: removed the opt-in INT8 weight cache (`EXL3_PREFILL_INT8_WCACHE_GB`, affc9d9): `exl3.py` / `exl3_int8.py` are
   back to their pre-affc9d9 state (no other code used it; off by default). `correctness --strict` PASS bit-exact
   (`results/correctness/20261005T125229Z_rm-wcache.json`).
+- Forward-graph hygiene (16 #5 follow-up). Root cause of the "Attempting uncaptured free of a captured allocation"
+  warnings: under the cudaMallocAsync backend (bench default, TabbyAPI `cuda_malloc_async`) torch marks every allocation
+  made during a capture as captured and warns on any later free outside a capture, whatever the teardown order. The
+  only such tensors were the graph's outputs (logits, exported MTP hidden state), kept as the graph's static outputs
+  and freed at eviction / unload / exit (diagnosed by address: exactly y and export_states warned). Fix
+  (fwd_graph.py): output shapes recorded on the last eager warmup call, static outputs allocated before the capture,
+  the graph copies into them as its last nodes, and every capture-time tensor is released inside the capture (own
+  frame; errors returned as text so no traceback carries tensors out). A first try left a loop variable bound to an
+  export tensor past the capture -> freeing it before the graph's first launch is cudaErrorInvalidValue (abort):
+  capture-time tensors must never escape. Per-key bookkeeping (warmup counts, specs, refused keys) capped at 256.
+  Result: no warnings (strict correctness run, 27-key LRU stress with 19 evictions, exit). `correctness --strict` PASS
+  (`results/correctness/20261005T130341Z_fwdgraph-hygiene.json`). Copy cost (ABAB, spec 12x512 x3): MTP4 184.45 /
+  184.18 vs old 184.26 / 184.21, plain 77.19 / 77.15 vs 77.16 / 77.15 -> neutral.
+- Graph cache bound (stress: ctx 3.5k-36k x draft 0/4/6, 27 distinct keys): <= 8 graphs (LRU), <= 16 rows each; keys
+  change with bsz, rows, block-table width (16-page = 4096-token steps of the live context), cache, slots, mode.
+  VRAM: CUDA's graph memory pool stays at 32 MiB for 1..8 graphs (shared; cudaDeviceGraphMemAttribute), plus static
+  outputs per graph (rows x 248,320 x 2 B: 0.5 MiB at S=1, 2.4 MiB at S=5, <= 7.6 MiB at 16 rows); device used flat
+  after the 8th capture. Note: CUDA keeps the 32 MiB graph pool after reset()/unload until cudaDeviceGraphMemTrim.

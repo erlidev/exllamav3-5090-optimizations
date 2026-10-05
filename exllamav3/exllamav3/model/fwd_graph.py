@@ -26,8 +26,15 @@ How:
   (keyed on module classes, never on the model): TransformerBlock over Attention (BC path),
   GatedDeltaNet (BC split path), GatedMLP (BC path), RMSNorm and Linear. Anything else, or any
   forward parameter not on the allowlist below, runs the regular eager path.
-- Outputs (logits, exported hidden states) are the graph's static tensors: valid until the next
-  forward through the same graph, which is how the generator consumes them.
+- Outputs (logits, exported hidden states) are static tensors allocated outside the capture (shapes
+  recorded on the last warmup call); the graph copies its results into them as its last nodes. They
+  are valid until the next forward through the same graph, which is how the generator consumes them.
+- No tensor allocated during the capture outlives it: everything the capture allocates is released
+  inside the capture and becomes a free node of the graph. Under the cudaMallocAsync backend
+  (TabbyAPI's cuda_malloc_async) any later free of a capture-time allocation makes torch print an
+  "uncaptured free of a captured allocation" warning, e.g. when a graph is evicted or at exit.
+- Bounded: at most MAX_GRAPHS graphs (LRU), each for at most MAX_ROWS rows; per-key bookkeeping of
+  keys not (yet) captured is capped at MAX_KEYS entries.
 
 EXL3_FWD_GRAPH=0 disables.
 """
@@ -37,6 +44,7 @@ fwd_graph_enable = os.environ.get("EXL3_FWD_GRAPH", "1") != "0"
 WARMUP_CALLS = 2
 MAX_GRAPHS = 8
 MAX_ROWS = 16
+MAX_KEYS = 256
 
 # Forward parameters whose meaning the graph path handles. Any other key -> eager
 _ALLOWED_KEYS = {
@@ -52,10 +60,21 @@ class _Entry:
 
 
 def _release(entry: _Entry):
-    # Graph first, then the tensors it owns: freeing graph-pool tensors while their graph is
-    # alive makes torch warn about unreachable allocations
+    # All of the entry's tensors are regular (uncaptured) allocations; the graph only owns the
+    # allocations it frees itself during replay
     entry.graph.reset()
     entry.keepalive = entry.export_states = entry.y = None
+
+
+def _bounded_set(d: OrderedDict, key, value):
+    d[key] = value
+    d.move_to_end(key)
+    while len(d) > MAX_KEYS:
+        d.popitem(last = False)
+
+
+def _spec(t: torch.Tensor):
+    return tuple(t.shape), t.dtype
 
 
 _instances = weakref.WeakSet()
@@ -72,8 +91,9 @@ class ForwardGraphs:
     def __init__(self, model):
         self.model = model
         self.graphs = OrderedDict()
-        self.counts = {}
-        self.failed = set()
+        self.counts = OrderedDict()     # key -> eager calls seen (warmup)
+        self.specs = OrderedDict()      # key -> output shapes/dtypes from the last warmup call
+        self.failed = OrderedDict()     # key -> None (capture refused: eager)
         self.start = None        # index into fwd_modules where the graphed span begins
         self.eligible = None     # static module check, resolved on first use
         _instances.add(self)
@@ -83,6 +103,7 @@ class ForwardGraphs:
             _release(e)
         self.graphs.clear()
         self.counts.clear()
+        self.specs.clear()
         self.failed.clear()
         self.start = None
         self.eligible = None
@@ -192,9 +213,16 @@ class ForwardGraphs:
             entry = None
         if entry is None:
             n = self.counts.get(key, 0) + 1
-            self.counts[key] = n
-            if n <= WARMUP_CALLS:
+            _bounded_set(self.counts, key, n)
+            if n < WARMUP_CALLS:
                 return None
+            if n == WARMUP_CALLS or key not in self.specs:
+                # Last warmup call: run eagerly here and record the output shapes, so the capture
+                # can write into static outputs allocated outside the graph
+                y = self._eager_rest(x, params, prologue = True)
+                ex = params.get("export_states")
+                _bounded_set(self.specs, key, (_spec(y), [_spec(t) for t in ex] if ex else None))
+                return y
 
         # Eager prologue (embedding: host-side table, may stay on the CPU)
         model = self.model
@@ -206,7 +234,8 @@ class ForwardGraphs:
         x = first.prepare_for_device(x, params)
 
         if entry is None:
-            entry = self._capture(key, x, params)
+            entry = self._capture(key, x, params, self.specs.pop(key))
+            self.counts.pop(key, None)
             if entry is None:
                 # Capture refused: finish this call eagerly from where the prologue left off
                 return self._eager_rest(x, params)
@@ -224,9 +253,9 @@ class ForwardGraphs:
             params["export_states"] = list(entry.export_states)
         return entry.y
 
-    def _eager_rest(self, x, params):
+    def _eager_rest(self, x, params, prologue = False):
         y = x
-        for module, instance, idx in self.model.fwd_modules[self.start:]:
+        for module, instance, idx in self.model.fwd_modules[0 if prologue else self.start:]:
             params["layer_instance"] = instance
             if module.caps.get("logits_output") and (num := params.get("last_tokens_only")):
                 y = y[..., -num:, :].contiguous()
@@ -234,7 +263,27 @@ class ForwardGraphs:
             y = module.forward(y, params)
         return y
 
-    def _capture(self, key, x, params) -> _Entry | None:
+    def _capture_body(self, e: _Entry, cparams: dict, spec) -> str | None:
+        # Runs under the capture. Every tensor allocated here must be released before returning
+        # (own frame, so no local outlives the capture; errors are returned as text, so no
+        # traceback carries capture-time tensors out of it): a capture-time allocation freed later
+        # is an "uncaptured free" for the cudaMallocAsync backend, and invalid before the graph's
+        # first launch
+        try:
+            y = self._eager_rest(e.x, cparams)
+            ex = cparams.get("export_states") or []
+            if _spec(y) != spec[0] or [_spec(t) for t in ex] != (spec[1] or []):
+                return "output shapes differ from the warmup call"
+            e.y.copy_(y)
+            for i in range(len(ex)):
+                e.export_states[i].copy_(ex[i])
+            return None
+        except Exception as ex:
+            return repr(ex)
+        finally:
+            cparams.clear()
+
+    def _capture(self, key, x, params, spec) -> _Entry | None:
         from ..util.tensor import get_for_device
         from ..cache import CacheLayer
         from ..modules import TransformerBlock, Attention
@@ -247,7 +296,7 @@ class ForwardGraphs:
             if type(m) is TransformerBlock and type(m.attn) is Attention:
                 layer = cache if isinstance(cache, CacheLayer) else cache.layers[m.attn.layer_idx, 0]
                 if not m.attn.bc_attn.get(id(layer)):
-                    self.failed.add(key)
+                    _bounded_set(self.failed, key, None)
                     return None
 
         e = _Entry()
@@ -278,25 +327,28 @@ class ForwardGraphs:
             keepalive.append(get_for_device(cparams, "recurrent_slots", device))
             keepalive.append(params["recurrent_slots"])
 
+        # Static outputs, allocated before the capture (see the module docstring)
+        (y_shape, y_dtype), ex_spec = spec
+        e.y = torch.empty(y_shape, dtype = y_dtype, device = device)
+        e.export_states = [torch.empty(sh, dtype = dt, device = device) for sh, dt in ex_spec] if ex_spec else None
+
         torch.cuda.synchronize(device)
         g = torch.cuda.CUDAGraph()
         try:
             with torch.cuda.graph(g):
-                y = self._eager_rest(e.x, cparams)
+                err = self._capture_body(e, cparams, spec)
         except Exception as ex:
-            self.failed.add(key)
+            err = repr(ex)
+        if err is not None:
+            _bounded_set(self.failed, key, None)
+            cparams.clear()
+            g.reset()
             torch.cuda.synchronize(device)
             if os.environ.get("EXL3_FWD_GRAPH_DEBUG"):
-                print(f" -- forward graph: capture failed for {key}: {ex!r}")
+                print(f" -- forward graph: capture failed for {key}: {err}")
             return None
 
         e.graph = g
-        e.y = y
-        ex = cparams.get("export_states")
-        e.export_states = list(ex) if ex else None
-        # The capture-time params hold graph-pool tensors (intermediates); keeping them referenced
-        # avoids freeing graph-owned allocations outside the capture
-        keepalive.append(cparams)
         e.keepalive = keepalive
         e.cache_ref = weakref.ref(cache)
         self.graphs[key] = e
