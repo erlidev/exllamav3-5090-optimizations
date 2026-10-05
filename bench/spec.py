@@ -96,13 +96,19 @@ def load_spec(draft: str, cache_size: int, max_history: int):
 
     def recurrent_bytes(h: int) -> int:
         """Bytes of the target's recurrent-state slots (GDN conv + recurrent state) for history depth h. Speculative
-        decoding on a recurrent target needs h >= draft length (one state per verified position)."""
+        decoding on a recurrent target needs h >= draft length: one state per verified position, or with
+        recurrent-state replay (15) one state plus h + 1 rows of recorded update inputs."""
         n = 0
         for s in rec_layers:
-            cs, rs = s.conv_state.shape, s.recurrent_state.shape  # (b, fdim, ks + H), (b, H + 1, nv, dk, dv)
+            cs, rs = s.conv_state.shape, s.recurrent_state.shape  # (b, fdim, ks + H), (b, H + 1 | 1, nv, dk, dv)
             ks = cs[2] - s.max_history
             n += cs[0] * cs[1] * (ks + h) * s.conv_state.element_size()
-            n += rs[0] * (h + 1) * rs[2] * rs[3] * rs[4] * s.recurrent_state.element_size()
+            rb = getattr(s, "replay_buf", None)
+            if getattr(s, "replay", False) and rb is not None:
+                n += rs[0] * rs[2] * rs[3] * rs[4] * s.recurrent_state.element_size()
+                n += rb.shape[0] * (h + 1) * rb.shape[2] if h else 0
+            else:
+                n += rs[0] * (h + 1) * rs[2] * rs[3] * rs[4] * s.recurrent_state.element_size()
         return n
 
     target_cache_b = tensors_bytes(cache)
@@ -114,6 +120,7 @@ def load_spec(draft: str, cache_size: int, max_history: int):
         "draft": draft,
         "cache_size": cache_size,
         "max_history": cache.max_history if cache is not None else None,
+        "recurrent_replay": bool(getattr(cache, "recurrent_replay", False)) if cache is not None else None,
         "recurrent_history_bytes": {str(h): recurrent_bytes(h) for h in range(0, 9)},
         "load_delta_target": d_target,
         "load_delta_draft": d_draft,
