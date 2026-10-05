@@ -64,6 +64,7 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
    - **#3 done 2026-10-05** (`docs/research/15-recurrent-replay.md`): replay instead of per-position states, +3.5% MTP4,
      −0.56 GiB; MTP5 now beats MTP4 by 0.5% (consider for production). Remaining replay gain: R2 (fold into next verify).
    - **#1b/#1 done 2026-10-04** (`docs/research/14-verify-smallm-gemv.md`): MTP4 e2e +5.9%, round 19.70 → 18.56 ms. MTP5 no longer beats MTP4 (170.0 vs 170.7) until the per-draft-position cost drops (#2/#4). Next: #4/#6/#7 (host-side, lossless), #3, then the fused MGEMM bundles at M=5 (1.39 ms of the verify).
+   - **Deferred by user (2026-10-04): truncated-vocab draft head (13 #2).** It needs a per-model token-frequency list, which users would have to generate for each new model. Revisit later.
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
 4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
