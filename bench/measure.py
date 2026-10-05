@@ -36,42 +36,84 @@ def _sync():
 # ---------------------------------------------------------------------------------------------------------------
 # Prefill
 
+def prefill_group_size(L: Loaded) -> int:
+    """Chunks per layer-major prefill group (EXL3_PREFILL_GROUP / model default; 1 = per-chunk prefill)"""
+    f = getattr(L.model, "prefill_group_size", None)
+    return f() if f is not None else 1
+
+
+@torch.inference_mode()
+def prefill_chunks(model, ids: torch.Tensor, make_params, start: int, end: int, chunk: int, group: int,
+                   marks: list[int] = (), on_mark = None):
+    """Chunked prefill of ids[:, start:end] in chunks of `chunk`, run layer-major in groups of `group` chunks
+    (Model.prefill_group; bit-identical to per-chunk prefill). Groups never straddle a mark; on_mark(end) is called
+    after the chunk ending at each mark. make_params(start) -> the chunk's params."""
+    pos = start
+    while pos < end:
+        grp = []
+        while pos < end and len(grp) < group:
+            e = min(pos + chunk, end)
+            grp.append((ids[:, pos:e], make_params(pos)))
+            pos = e
+            if e in marks:
+                break
+        if len(grp) == 1:
+            model.prefill(*grp[0])
+        else:
+            model.prefill_group(grp)
+        if pos in marks and on_mark is not None:
+            on_mark(pos)
+
+
 @torch.inference_mode()
 def prefill_pass(L: Loaded, length: int, marks: list[int], ids_offset: int = 0, chunk: int = CHUNK_SIZE,
-                 stop: int | None = None) -> dict:
+                 stop: int | None = None, group: int | None = None, span: int | None = None) -> dict:
     """One chunked prefill of `length` tokens from position 0 (cache + fresh recurrent state), timing the
     cumulative time at each mark. Since prefill is chunked, the first k chunks of a long pass are exactly the work
-    of a shorter prefill, so one pass yields tok/s for every mark."""
+    of a shorter prefill, so one pass yields tok/s for every mark. With layer-major groups (group > 1) a group
+    never straddles a mark, so marks inside a long pass see shorter groups than a separate prefill of that length
+    would (measure_prefill(separate = True) measures each length on its own)."""
     model, cache = L.model, L.cache
     ids = workload_ids(L.tokenizer, ids_offset + length)[:, ids_offset: ids_offset + length]
     recurrent = model.caps.get("recurrent_states", False)
     state = [cache.get_test_state(0)] if recurrent else None
+    group = group or prefill_group_size(L)
     out = {}
-    _sync()
-    t0 = time.perf_counter()
-    for start in range(0, stop or length, chunk):
-        end = min(start + chunk, length)
-        params = {
+
+    def make_params(start):
+        return {
             "attn_mode": "flash_attn",
             "cache": cache,
             "past_len": start,
-            "batch_shape": (1, _rup(length)),
+            "batch_shape": (1, span or _rup(length)),
             "recurrent_states": state,
         }
-        model.prefill(ids[:, start:end], params)
-        if end in marks:
-            _sync()
-            out[end] = end / (time.perf_counter() - t0)
+
+    def on_mark(end):
+        _sync()
+        out[end] = end / (time.perf_counter() - t0)
+
+    _sync()
+    t0 = time.perf_counter()
+    prefill_chunks(model, ids, make_params, 0, stop or length, chunk, group, marks, on_mark)
     if state:
         state[0].free()
     return out
 
 
-def measure_prefill(L: Loaded, lengths: list[int], reps: int, warmup: bool = True) -> dict:
+def measure_prefill(L: Loaded, lengths: list[int], reps: int, warmup: bool = True, separate: bool = False) -> dict:
     length = max(lengths)
+    group = prefill_group_size(L)
     if warmup:
         # Same batch_shape as the measured passes (first use of a shape has a ~1 s one-time cost)
-        prefill_pass(L, length, [], stop = 2 * CHUNK_SIZE)
+        prefill_pass(L, length, [], stop = max(2, group) * CHUNK_SIZE)
+    if separate:
+        # Each length as its own prefill from position 0 (full layer-major groups at every length)
+        res = {}
+        for n in lengths:
+            runs = [prefill_pass(L, n, [n], span = _rup(length))[n] for _ in range(reps)]
+            res[f"prefill_tok_s@{n}"] = stat(runs, "tok/s")
+        return res
     runs = [prefill_pass(L, length, lengths) for _ in range(reps)]
     return {f"prefill_tok_s@{n}": stat([r[n] for r in runs], "tok/s") for n in lengths}
 

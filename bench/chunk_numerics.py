@@ -13,7 +13,7 @@ import json
 
 import torch
 
-from .measure import _rup
+from .measure import _rup, prefill_chunks, prefill_group_size
 from .model import load, workload_ids
 
 
@@ -23,10 +23,10 @@ def run(L, context: int, chunk: int, tail: int = 256) -> torch.Tensor:
     ids = workload_ids(L.tokenizer, context + tail)
     state = [cache.get_test_state(0)]
     span = _rup(context + tail)
-    for start in range(0, context, chunk):
-        end = min(start + chunk, context)
-        model.prefill(ids[:, start:end], {"attn_mode": "flash_attn", "cache": cache, "past_len": start,
-                                          "batch_shape": (1, span), "recurrent_states": state})
+    # Layer-major groups per EXL3_PREFILL_GROUP (bit-identical to per-chunk prefill; --save/--against checks that)
+    prefill_chunks(model, ids, lambda start: {"attn_mode": "flash_attn", "cache": cache, "past_len": start,
+                                              "batch_shape": (1, span), "recurrent_states": state},
+                   0, context, chunk, prefill_group_size(L))
     logits = model.forward(ids[:, context:context + tail], {"attn_mode": "flash_attn", "cache": cache,
                                                             "past_len": context, "batch_shape": (1, span),
                                                             "recurrent_states": state})
@@ -53,7 +53,7 @@ def main():
     L = load(cache_size = args.context + 4096, mtp = False)
     ref = run(L, args.context, chunks[0])
     rep = run(L, args.context, chunks[0])
-    out = {"context": args.context, "repeat_bit_exact": bool(torch.equal(ref, rep))}
+    out = {"context": args.context, "group": prefill_group_size(L), "repeat_bit_exact": bool(torch.equal(ref, rep))}
     if args.save:
         torch.save(ref, args.save)
     others = [(f"chunk{c}_vs_{chunks[0]}", run(L, args.context, c)) for c in chunks[1:]]
