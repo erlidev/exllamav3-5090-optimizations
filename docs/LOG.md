@@ -393,3 +393,27 @@ noise), verdict (kept / reverted / neutral), commit.
   +6.9% @32k, S=6 +5.2%, S=1 0.0%. Round wall 19.70 -> 18.56 ms (ctx 0), 20.79 -> 19.65 (32k); verify busy 15.74 ->
   14.60 ms (+2.0 over M=1, was +3.15). Prefill 2k/8k 0.0%. Results `results/spec/20261004T22*_smallm-*.json`,
   `results/profiles/20261004T2226*_smallm-prof-*.json`, `results/ab/20261004_smallm_*`.
+
+## 2026-10-04/05 — Recurrent-state replay for speculative rollback (13 §5 #3) — see 15
+- Hypothesis (13 §4): the history verify writes 720 MiB of per-token GDN states per MTP4 round (0.82 vs 0.23 ms for
+  M=1) and keeps 4 extra 144 MiB states per slot. A read-only verify that records the update inputs (~21 KB/token/layer)
+  plus a replay of the accepted tokens at commit should save ~0.5 ms/round (+2.5%) and ~0.56 GiB at MTP4, bit-exact.
+  GPU idle (0%, 36-37 C) before the runs; container exl3opt-drafts.
+- Implementation: `gdn_replay.cu` record kernels (state slice in registers, inputs copied to a per-slot replay buffer)
+  + `batched_state_replay` (one launch over all layers) from `GDNState.rewind`; covers every `GDNLayerState` user
+  (GDN, KDA, Mamba2; 128x128 and generic kernels); BC graphs patch the buffer pointer (`GP_gdn_rule_replay`);
+  `flush_replay` in `prepare_for_recurrence` / `stash`. `EXL3_RECURRENT_REPLAY=0` disables.
+- Kernel iterations (CUPTI per layer, S=5, bs1): history 18.8 us; record v1 (direct port, v_split 4) 10.8 us; +smem
+  chunk preload / parallel norms / 1 barrier per token: 10.8 us (no change: not latency-bound); cause = 122 regs x 512
+  threads -> 1 CTA/SM, 192 CTAs on 170 SMs = 2 waves; v_split 2 -> 7.2 us, 1 -> 7.5 us; final rule: largest split with
+  bsz*nv*split <= SMs. Replay commit 197-205 us for 48 layers (old rewind copy 182-196 us, but only on rejection).
+- Correctness: `bench.replay_test` all families x S=1..8 x bs1/2 bit-exact (outputs, replayed states vs history and
+  in-place, untouched slots); `correctness --strict` vs a replay-off reference from the same build PASS (prefill /
+  decode / verify bit-exact, generations identical); vs the stored reference identical to main (verify KL 2.13e-3 from
+  14). e2e: 36/36 generations token-identical on vs off, same round counts. Upstream GDN unit tests pass.
+- e2e (`bench/replay_e2e.sh`): MTP4 170.7 -> 176.7 (+3.5%), MTP5 170.1 -> 177.6 (+4.4%, now best), MTP6 161.7 -> 169.7
+  (+4.9%); 32k MTP4 138.3 -> 143.3/143.4 (+3.7%, tau 2.723 both); fwd S=5/6/7 +3.5/+4.3/+5.0%, S=1 0.0%; round wall
+  18.55 -> 17.98 ms (ctx 0), 19.64 -> 19.00 (32k); verify busy -0.68 ms, commit +0.02 ms. Note: one MTP4-on repeat
+  (175.1) overlapped an accidental model load in the container (failed at load); median unaffected.
+- VRAM (production cache, -ndt N): draft-side 1.190 -> 0.632 GiB (MTP4, -0.558), 1.332 -> 0.634 (MTP5, -0.698),
+  1.473 -> 0.636 (MTP6, -0.837); history now ~2 MiB per draft position instead of 145 MiB.

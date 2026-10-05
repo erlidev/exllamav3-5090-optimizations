@@ -259,3 +259,16 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
   32k context sweep, mtp_profile, prefill spot check).
 - Toggles: `EXL3_GEMV_SMALLM=0` (m >= 3 back to the fp16 GEMM), `=N` (cap m <= N, 2..8; default 6 on sm_12x);
   `EXL3_GEMM_PDL=0` (no PDL for the cooperative fp16 GEMM / MGEMM / QTIP GEMV kernels).
+
+## Recurrent-state replay tools (15-recurrent-replay)
+- `python -m bench.replay_test [--timing]`: model-free bit-exactness of the replay path for every `GDNLayerState` kernel
+  family (GDN 128x128, KDA, generic GDN head dims, Mamba2), windows S = 1..8, bs 1 / 2 with slot remapping: recording vs
+  history outputs, replayed state vs history state and an in-place pass, untouched slots. `--timing`: 48-layer verify
+  kernel (history vs record) and commit (rewind copy vs replay) with CUDA events.
+- `bash bench/replay_e2e.sh` (detached): fwd A/B, mtp_profile, MTP 4/5/6 spec, 32k context, VRAM per draft length, each
+  with `EXL3_RECURRENT_REPLAY=1/0`.
+- Bit-exact check against the legacy path: write a reference with `EXL3_RECURRENT_REPLAY=0 python -m bench correctness
+  --ref-dir DIR --update-reference`, then `python -m bench correctness --ref-dir DIR --strict`.
+- `bench spec` `vram.recurrent_history_bytes[h]` accounts replay mode (one state + h + 1 input rows) and records
+  `vram.recurrent_replay`.
+

@@ -27,7 +27,7 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 | Decode bs1, ctx 0 | 73.3 | 76.4 | 79.3 (short) |
 | Decode bs1, 32k | 66.6 | 72.4 | 75.2 |
 | Decode bs1, 128k | 53.8 | 63.4 | — |
-| MTP4 e2e | 151.8 | 155.2 | 178 (MTP4) |
+| MTP4 e2e (`bench spec`, 12 prompts) | 161.2 (pre-14) | **176.7** (MTP5: 177.6) | 178 (MTP4) |
 
 † From paired A/B runs. The single full run `results/20261004T020118Z_qattn_full.json` measured prefill 6,665 at 2k and 6,335 at 8k; its other numbers match. The latest quick baseline is `results/baseline_int8.json`, recorded before the attention work in 08.
 
@@ -37,6 +37,10 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
 - **Prefill fusions, 05:** SwiGLU in the GEMM epilogue, faster gated RMSNorm. Bit-identical.
 - **INT8 prefill, 06/07:** INT8 activations in EXL3's Hadamard-rotated basis with per-128-block scales and INT8 IMMA GEMMs at about 477 TOPS. **Default on, all layers.** KL 3.0e-3 against FP16 prefill; the user accepted that. Disable: `EXL3_PREFILL_INT8=0`. An optional per-model policy exists (`EXL3_PREFILL_INT8_POLICY`, example `policies/*_int8_l9.json`) but is unused by decision, since per-model calibration is unwanted.
 - **Speculative-verify small-M GEMV, 14:** m = 3..6 rows run the int8 sq GEMV with the row products on the tensor cores (sm_12x); MTP4 e2e +5.9% (161.2 → 170.7 on `bench spec`), +4.4% at 32k; verify numerics now int8 like decode (lossless apart from near-ties). Disable: `EXL3_GEMV_SMALLM=0`. Also PDL for the cooperative fp16 GEMM/MGEMM/QTIP kernels (+0.2% S=5, bit-exact; `EXL3_GEMM_PDL=0`).
+- **Recurrent-state replay, 15:** the speculative verify keeps the GDN/KDA/Mamba2 state read-only and records the
+  per-token update inputs; the commit after acceptance replays the accepted tokens (bit-exact, generic plain CUDA, all
+  `GDNLayerState` models). MTP4 e2e +3.5% (170.7 → 176.7), MTP5 +4.4% (→ 177.6, now the fastest draft length), MTP6
+  +4.9%, 32k +3.7%; draft-side VRAM −0.56 / −0.70 / −0.84 GiB at MTP4/5/6. Disable: `EXL3_RECURRENT_REPLAY=0`.
 - **Attention on the 8-bit KV cache, 08:** direct-read decode/verify kernels and a prefill kernel. Disable: `EXL3_QATTN_DECODE=0` and `EXL3_QATTN_PREFILL=0`. The correctness reference was regenerated for this; the old one is in `results/reference/pre08/`.
 
 **Rejected:**
@@ -57,6 +61,8 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
      - item 6 (graph-boundary idle).
    - Production config is MTP draft length 4. The bench has a spec mode in `bench/spec.py`.
    - **Profile done 2026-10-04** (`docs/research/13-mtp-profile.md`, tool `bench/mtp_profile.py`): round 19.4 ms at ctx 0 → 23.2 ms at 128k; verify 80% (M=5 linears run the fp16 GEMM path, +2.8 ms over M=1), draft LM head 2.0 ms, GPU idle 1.8 ms. Ranked list in 13 §5; start with #1b/#1 (multi-row int8 GEMV + PDL for the verify).
+   - **#3 done 2026-10-05** (`docs/research/15-recurrent-replay.md`): replay instead of per-position states, +3.5% MTP4,
+     −0.56 GiB; MTP5 now beats MTP4 by 0.5% (consider for production). Remaining replay gain: R2 (fold into next verify).
    - **#1b/#1 done 2026-10-04** (`docs/research/14-verify-smallm-gemv.md`): MTP4 e2e +5.9%, round 19.70 → 18.56 ms. MTP5 no longer beats MTP4 (170.0 vs 170.7) until the per-draft-position cost drops (#2/#4). Next: #4/#6/#7 (host-side, lossless), #3, then the fused MGEMM bundles at M=5 (1.39 ms of the verify).
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
 4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
