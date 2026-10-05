@@ -436,12 +436,24 @@ class Model(Model_TPMixin, Model_LSMixin):
         else:
             for m in self._get_prefetch_layers:
                 m.prefetch(x, params)
-            y = self.forward_ls(x, params)
+            # Small paged steps (decode, speculative verify) replay as one model-level CUDA graph
+            # when every module supports it (fwd_graph.py); otherwise the regular layer loop
+            y = self.fwd_graphs.forward(x, params)
+            if y is None:
+                y = self.forward_ls(x, params)
             advance_recurrent_states(input_ids, params, self)
             return y
 
 
+    @cached_property
+    def fwd_graphs(self):
+        from .fwd_graph import ForwardGraphs
+        return ForwardGraphs(self)
+
+
     def unload(self):
+        if "fwd_graphs" in self.__dict__:
+            self.fwd_graphs.reset()
         for module in self.modules:
             module.unload()
         # The loader's open slab blocks must not outlive the tensors sliced from them

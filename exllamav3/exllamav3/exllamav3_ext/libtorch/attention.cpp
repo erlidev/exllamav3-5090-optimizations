@@ -893,6 +893,15 @@ void BC_Attention::run
     TORCH_CHECK(x.is_contiguous() && y.is_contiguous(), "BC_Attention: x and y must be contiguous");
     TORCH_CHECK(regime == 0 || qsa, "BC_Attention: sparse regime without QSA indexer");
 
+    // Inside an outer stream capture (model forward graph): launch the kernels into it. The
+    // slot must have run eagerly before (autotune and lazy statics can't happen under capture)
+    if (stream_is_capturing(stream))
+    {
+        TORCH_CHECK(s.runs > 0, "BC_Attention: slot captured before its first eager run");
+        run_gr(bsz, q_len, s, x, y, cache_seqlens, block_table, position, positions, position_ids, inv_freq_override, regime, t_total, nullptr);
+        return;
+    }
+
     // First run per slot executes eagerly (GEMM autotune, kernel warmup); the second run is
     // captured, then launched below like every later run, with only the I/O pointers patched
     if (s.runs == 0)

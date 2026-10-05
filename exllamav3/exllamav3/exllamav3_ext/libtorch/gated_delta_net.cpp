@@ -351,6 +351,15 @@ void BC_GatedDeltaNetSplit::run_bszN
     // Replay recording only applies to history (verify) passes
     bool record = history && replay.has_value();
 
+    // Inside an outer stream capture (model forward graph): launch the kernels into it
+    if (stream_is_capturing(stream))
+    {
+        TORCH_CHECK(s.graph->ready_to_record || s.graph->ready || s.graph->disabled,
+                    "BC_GatedDeltaNetSplit: slot captured before its first eager run");
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
+        return;
+    }
+
     if (s.graph->disabled || (!s.graph->ready && !s.graph->ready_to_record))
     {
         run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
@@ -603,6 +612,15 @@ void BC_Mamba2::run_bszN
 
     // Replay recording only applies to history (verify) passes
     bool record = history && replay.has_value();
+
+    // Inside an outer stream capture (model forward graph): launch the kernels into it
+    if (stream_is_capturing(stream))
+    {
+        TORCH_CHECK(s.graph->ready_to_record || s.graph->ready || s.graph->disabled,
+                    "BC_Mamba2: slot captured before its first eager run");
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
+        return;
+    }
 
     if (s.graph->disabled || (!s.graph->ready && !s.graph->ready_to_record))
     {

@@ -99,6 +99,21 @@ enum GraphedParams
     GP_moe_bias_add_weighted_weights
 };
 
+// True while `stream` is being captured into a CUDA graph by an outer caller (the model-level
+// forward graph). The BC classes then launch their kernels directly into that capture instead of
+// replaying (or capturing) their own graph: graph launches and nested captures are not permitted
+// inside a stream capture, and the outer graph bakes its own static buffers anyway
+inline bool stream_is_capturing(cudaStream_t stream)
+{
+    cudaStreamCaptureStatus status = cudaStreamCaptureStatusNone;
+    if (cudaStreamIsCapturing(stream, &status) != cudaSuccess)
+    {
+        (void) cudaGetLastError();
+        return false;
+    }
+    return status == cudaStreamCaptureStatusActive;
+}
+
 class Graph
 {
 public:

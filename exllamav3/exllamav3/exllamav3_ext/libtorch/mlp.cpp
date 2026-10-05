@@ -105,6 +105,14 @@ void BC_GatedMLP::run_bszN
 
     Graph& g = graph_bszN[graphidx];
 
+    // Inside an outer stream capture (model forward graph): launch the kernels into it
+    if (stream_is_capturing(stream))
+    {
+        TORCH_CHECK(g.ready_to_record || g.ready || g.disabled, "BC_GatedMLP: captured before its first eager run");
+        run_bszN_gr(x, d, num_tokens, nullptr);
+        return;
+    }
+
     if (g.disabled || (!g.ready && !g.ready_to_record))
     {
         run_bszN_gr(x, d, num_tokens, nullptr);
@@ -193,6 +201,15 @@ void BC_MLP::run_bsz1
 {
     c10::cuda::CUDAGuard device_guard(x.device());
     cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
+
+    // Inside an outer stream capture (model forward graph): launch the kernels into it
+    if (stream_is_capturing(stream))
+    {
+        TORCH_CHECK(graph_bsz1.ready_to_record || graph_bsz1.ready || graph_bsz1.disabled,
+                    "BC_MLP: captured before its first eager run");
+        run_bsz1_gr(x, d, nullptr);
+        return;
+    }
 
     if (graph_bsz1.disabled || (!graph_bsz1.ready && !graph_bsz1.ready_to_record))
     {
