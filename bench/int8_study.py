@@ -283,6 +283,19 @@ def main():
         table(rows, f"All-INT8 formats ({len(OFFS)} x {WIN})")
         out["fmt"] = rows; save()
 
+    if "fp4" in EXP:
+        # 19-prefill-gap-ninfer: 4-bit activation/weight formats in the half-rotated basis (all linears, and MLP only
+        # with the rest at the production INT8 format)
+        specs = os.environ.get("FP4_SPECS", "h:i8b128:i8b128,h:nvfp4:nvfp4,h:mxfp4:mxfp4,h:nvfp4:i8b128,"
+                                            "h:i8b128:nvfp4,h:i4b32:i4b32").split(",")
+        pols = {s: P_all(s) for s in specs}
+        mlp_spec = os.environ.get("FP4_MLP", "h:nvfp4:nvfp4")
+        pols[f"mlp={mlp_spec}, rest=h:i8b128:i8b128"] = \
+            lambda k: mlp_spec if ".mlp." in k else "h:i8b128:i8b128"
+        acc = E.evaluate(pols, OFFS, log="fp4")
+        rows = {s: summarize(a) for s, a in acc.items()}
+        table(rows, f"4-bit formats ({len(OFFS)} x {WIN})")
+        out["fp4"] = rows; save()
     if "outlier" in EXP:
         specs = os.environ.get("OUT_SPECS",
             "o:i8b128:i8b128,o:i8b128:i8b128:ok32,o:i8b128:i8b128:ok128,o:i8b128:i8b128:ok512,"

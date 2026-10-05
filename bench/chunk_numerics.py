@@ -17,6 +17,47 @@ from .measure import _rup, prefill_chunks, prefill_group_size
 from .model import load, workload_ids
 
 
+def _install_qsim(mode: str):
+    """Numerics emulation only (19-prefill-gap-ninfer): fake-quantize the prefill attention q before the qattn kernel,
+    in a 32-group Hadamard basis (orthonormal Sylvester H32, the basis of the 8-bit K cache groups), so the kernel's
+    (near-exact) 16-bit fixed-point q equals the quantized value. EXL3OPT_QSIM =
+      i8g32   int8 per (row, 32-group) absmax scale  (one IMMA for QK^T instead of hi/lo)
+      i8row   int8 per row (head) absmax scale
+      fp8row  E4M3 per row, absmax/448 (ninfer-style FP8 Q for an FP8 QK^T)
+      fp8g32  E4M3 per (row, 32-group)"""
+    from exllamav3.modules.attention_fn import qattn
+    h = torch.ones(1, 1)
+    while h.shape[0] < 32:
+        h = torch.cat([torch.cat([h, h], 1), torch.cat([h, -h], 1)], 0)
+    h = h / 32 ** 0.5
+    orig = qattn.qattn_prefill
+
+    def fq(q):
+        sh = q.shape
+        x = q.float().reshape(-1, sh[-1] // 32, 32) @ h.to(q.device)
+        if mode in ("i8row", "fp8row"):
+            m = x.abs().amax(dim = (-1, -2), keepdim = True).clamp_min(1e-30)
+        else:
+            m = x.abs().amax(dim = -1, keepdim = True).clamp_min(1e-30)
+        if mode.startswith("i8"):
+            s = m / 127
+            x = torch.round(x / s).clamp_(-127, 127) * s
+        else:
+            s = m / 448
+            x = (x / s).to(torch.float8_e4m3fn).float() * s
+        return (x @ h.to(q.device)).reshape(sh).to(q.dtype)
+
+    def patched(q, *a, **k):
+        return orig(fq(q), *a, **k)
+    qattn.qattn_prefill = patched
+    print(f"QSIM {mode}: prefill attention q fake-quantized")
+
+
+import os as _os
+if _os.environ.get("EXL3OPT_QSIM"):
+    _install_qsim(_os.environ["EXL3OPT_QSIM"])
+
+
 @torch.inference_mode()
 def run(L, context: int, chunk: int, tail: int = 256) -> torch.Tensor:
     model, cache = L.model, L.cache

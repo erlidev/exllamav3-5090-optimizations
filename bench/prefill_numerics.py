@@ -68,10 +68,46 @@ def quant(t, fmt):
         b = int(fmt[3:]); R, K = t.shape
         tb = t.view(R, K // b, b)
         return q_i8(tb, rowmax(tb) / 127).view(R, K)
+    if fmt in ("nvfp4", "mxfp4") or fmt.startswith("i4b"):
+        return quant4(t, fmt)
     if fmt == "i8ef":
         q1 = q_i8(t, rowmax(t) / 127)
         r = t - q1
         return q1 + q_i8(r, rowmax(r) / 127)
+    raise ValueError(fmt)
+
+_E2M1 = {}
+def q_e2m1(x):
+    """round-to-nearest-even onto the E2M1 grid {0, .5, 1, 1.5, 2, 3, 4, 6} (saturating), sign kept"""
+    if x.device not in _E2M1:
+        g = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], device=x.device)
+        _E2M1[x.device] = (g, (g[1:] + g[:-1]) / 2)
+    g, mid = _E2M1[x.device]
+    a = x.abs().clamp_max(6.0)
+    return torch.sign(x) * g[torch.bucketize(a, mid)]
+
+def quant4(t, fmt):
+    """4-bit formats along K (19-prefill-gap-ninfer):
+    nvfp4  E2M1 values, E4M3 scale per 16 (absmax/6), fp32 per-row second-level scale (dynamic, as ninfer's
+           per-tensor input_scale but per row, i.e. no calibration)
+    mxfp4  E2M1 values, power-of-two (UE8M0) scale per 32
+    i4bNN  INT4 [-7, 7] per NN-K block (fp scale)"""
+    R, K = t.shape
+    if fmt == "nvfp4":
+        tb = t.view(R, K // 16, 16)
+        bmax = rowmax(tb)                                        # [R, K/16, 1]
+        s_row = rowmax(t).view(R, 1, 1) / (6.0 * FP8MAX)          # second level: block scales fit E4M3
+        sb = ((bmax / 6.0) / s_row).to(torch.float8_e4m3fn).float().clamp_min(2.0 ** -9) * s_row
+        return (q_e2m1(tb / sb) * sb).view(R, K)
+    if fmt == "mxfp4":
+        tb = t.view(R, K // 32, 32)
+        s = torch.exp2(torch.ceil(torch.log2(rowmax(tb) / 6.0)))
+        return (q_e2m1(tb / s) * s).view(R, K)
+    if fmt.startswith("i4b"):
+        b = int(fmt[3:])
+        tb = t.view(R, K // b, b)
+        s = rowmax(tb) / 7.0
+        return (torch.round(tb / s).clamp_(-7, 7) * s).view(R, K)
     raise ValueError(fmt)
 
 def weights(self, basis):
