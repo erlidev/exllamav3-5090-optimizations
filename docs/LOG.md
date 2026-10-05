@@ -539,3 +539,33 @@ noise), verdict (kept / reverted / neutral), commit.
   neutral-or-better everywhere, no crossover, no gating needed.
 - correctness --strict PASS bit-exact; quick suite decode/verify/MTP within +-0.2%, MTP outputs identical.
 - Verdict: kept, default on. GPU idle (0%, 36-42 C) before each batch; container exl3opt-drafts.
+
+## 2026-10-06 — Prefill gap to ninfer NVFP4: per-op / energy breakdown (analysis only) — see 19
+- Question: prefill still ~1.7-1.9x behind ninfer NVFP4; where exactly, and what is closable under the constraints
+  (EXL3 weights, INT8 activations, no FP8 activations, no calibration, chunk 2048, no persistent weight copy)?
+- Tools (bench only): `bench/opbreak.py` (NVTX-instrumented capture per TransformerBlock/Attention/GDN/MLP/Linear/norm,
+  `grp:` ranges per layer-major group; `energy` = per-length NVML energy counter + instant power/clock; `nvmllog`),
+  `bench/nsys_ops.py` (kernel -> layer/op via the NVTX stack at launch, ours and ninfer's own ranges),
+  `prefill_numerics.quant4` (nvfp4 / mxfp4 / i4bNN) + `EXP=fp4` in int8_study, `EXL3OPT_QSIM` q fake-quant in
+  chunk_numerics, FP4 MMA kinds + NVML pJ/op in `bench/mma_rate.cu` (`-DRANDOM=1` random operands).
+- ninfer-ref:local image was missing (pruned); rebuilt from /opt/models/ninfer/src/refimg/Dockerfile (binary unchanged).
+- nsys, ms per 2048 chunk ours / ninfer: ctx 0 cold 276.7 / 146.8 (1.89x), 8-16k steady 338.3 / 207.7 (1.63x),
+  28-36k steady 435.9 / 264.2 (1.65x). Gap at 28-36k: attention +58.2, MLP gate+up +46.2, down +22.6, 8-bit
+  projection GEMMs +10.0, act_mul+residual +9.5, rebuild +8.7 (31.0 at a single cold 2k chunk), act quant +6.5,
+  norms +5.2, GDN glue +1.6, gaps +1.7; GDN scan a tie (11.8 vs 11.4).
+- ninfer layers 56-63 are FP8 MLPs: there a GDN layer is 4,381 vs 3,423 us (1.28x) = our gap at equal 8-bit precision;
+  counterfactual all-FP8 ninfer: ours 1.30x (8-16k) / 1.38x (28-36k); FP4 MLP factor 1.25x / 1.20x (52.5 ms/chunk).
+- Energy: both power-capped throughout (0x4); J/token (energy counter, ~0.84x instant power on this board) ours
+  0.057/0.055/0.067/0.113 vs ninfer ~0.032/0.033/0.042/0.068 at 2k/8k/32k/128k; ninfer runs at a LOWER SM clock
+  (1,978 vs 2,157 MHz at 8k). In-model pJ/op at 475 W: our INT8 GEMMs 1.01-1.07, ninfer FP8 0.86-0.92, NVFP4 0.50;
+  attention 2.9 vs 1.85 pJ/FLOP (MMA floors 0.77 / 0.62 -> non-MMA energy 1.73x). MMA-only pJ/op (random operands):
+  INT8 0.33, FP8 unit-scale 0.37, NVFP4 0.17, f16-f32acc 0.87.
+- FP4 numerics (EXP=fp4, 4 x 2048, vs FP16 path): W4A4 nvfp4 KL 0.513 (+37.6% PPL), mxfp4 0.692, A4-only 0.298,
+  W4-only 0.306, int4 b32 0.520, MLP-only nvfp4 0.369; production INT8 3.05e-3 -> FP4 not closable.
+- q precision (chunk_numerics 16k + 256 tail vs qattn): int8 per (row,32) 2.45e-4, int8 per row 2.60e-4, FP8 per
+  (row,32) 4.49e-4, FP8 per row 6.33e-4; yardstick Triton-vs-qattn 2.65e-4 -> single-int8 q at the noise floor.
+- Ranked closable (19 §5): attention v3 (128-row CTA exact + single-int8 q) ~+1.5/+5/+13% at 8k/32k/128k; 8-bit GEMM
+  efficiency (128x256 tile, merged sibling GEMMs via shared act quant) ~+5-6%; elementwise fusion (single-A SwiGLU,
+  norm->quant, residual epilogue) ~+3%; rebuild->GEMM via L2 ~+1% (+3.5% at 2k); GDN glue +0.5%. Total est.
+  +13/+12.5/+15/+18% at 2k/8k/32k/128k (-> ~7.5k/7.7k/6.6k/4.2k), ~1.4-1.65x to ninfer would remain.
+- No exllamav3 code changed. GPU idle (0%, 35-44 C) before every run; container exl3opt-drafts. Data: results/r19/.

@@ -324,3 +324,20 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
   Captured tensors never outlive their capture, so evictions and exit print no cudaMallocAsync warnings.
 - The table registration of the device-side embedding lookup (~0.09 s for a 2.5 GB bf16 table) happens when a Generator
   with an MTP draft is created; measure after that.
+
+## Per-op prefill breakdown / energy tools (19-prefill-gap-ninfer)
+- `nsys profile -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o R python -m bench.opbreak capture
+  --past P --chunks N [--group G]`: prefills 0..P unprofiled, then captures N chunks with NVTX ranges per module forward
+  (`blk:/attn:/gdn:/mlp:/lin:/norm:/gnorm:<key>`) and `grp:<i>` per layer-major group. Then
+  `nsys export --type sqlite` and `python bench/nsys_ops.py R.sqlite --stack ours --nchunks N [--skip-groups 1]`
+  (per layer type and op, µs per chunk; `--skip-groups 1` drops the clock-boosted first group after the profiler-start
+  idle gap). ninfer: `ninfer_bench ... --profile-measured` under the same nsys flags, then `--stack ninfer --chunks i,j,..`
+  (its own `prefill.*` NVTX ranges).
+- `python -m bench.opbreak energy --lengths 2048,8192,32768,131072`: J/token from the NVML total-energy counter plus mean
+  instant power / SM clock / reasons per length. `python -m bench.opbreak nvmllog --out F` logs NVML every 50 ms until
+  killed (to measure another process, e.g. ninfer). The energy counter reads ~0.84x the instant power on this board.
+- `EXP=fp4 python -m bench.int8_study`: 4-bit formats (`nvfp4`, `mxfp4`, `i4bNN` in `prefill_numerics.quant4`).
+- `EXL3OPT_QSIM=i8g32|i8row|fp8g32|fp8row python -m bench.chunk_numerics --against base.pt`: prefill attention q
+  fake-quantized before the qattn kernel (numerics screening only).
+- `bench/mma_rate.cu [seconds]`: adds NVFP4 / FP4 MMA kinds and, with a duration, sustained NVML power and pJ/op
+  (`-DRANDOM=1` = random operand bits).
