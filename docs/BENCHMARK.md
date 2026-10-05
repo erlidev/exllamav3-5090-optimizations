@@ -74,7 +74,9 @@ for the MTP5 measurements; the `mtp_*` metrics still draft 4 tokens.
 - `prefill_tok_s@N`: one chunked (2048) prefill pass from position 0 to the largest N with a fresh recurrent
   state; cumulative time is read at every N (the first k chunks of a long pass are exactly a shorter prefill),
   so one pass yields all lengths. Warmup: 2 chunks with the same `batch_shape` (first use of a shape costs ~1 s).
-  3 passes, median.
+  3 passes, median. Chunks run layer-major in groups of `EXL3_PREFILL_GROUP` (default 4, see 17;
+  `measure.prefill_chunks`); a group never straddles a mark, so marks inside the pass (8k after the 2k mark) see
+  shorter groups than a fresh prefill of that length (`prefill_ab --separate` measures each length on its own).
 - `decode_bs1_tok_s@D`: 64 `model.forward` steps of 1 token at context depth D (KV < D comes from the preceding
   prefill; GDN states are test states, as upstream `eval/perf.py`), argmax + host readback each step. **Since
   2026-10-05 the forward gets the parameters exactly as `Generator.iterate_gen` builds them** (paged: pinned block
@@ -156,8 +158,14 @@ reference together with that file if the cache is ever reset.
   meant to be numerically neutral; `correctness --strict` is the hard gate for that.
 
 ## Prefill GEMM tools (04-prefill-gemm)
-- `python -m bench.prefill_ab [--lengths 2048,8192,32768] [--reps 3]`: prefill-only measurement, one JSON line. Env
-  toggles are read per process, so alternate A/B processes (ABAB) to cancel thermal drift.
+- `python -m bench.prefill_ab [--lengths 2048,8192,32768] [--reps 3] [--separate]`: prefill-only measurement, one JSON
+  line (with peak allocated/reserved and the layer-major group size). Env toggles are read per process, so alternate
+  A/B processes (ABAB) to cancel thermal drift. `--separate`: each length is its own prefill from position 0 (needed to
+  compare `EXL3_PREFILL_GROUP` settings at full groups; 17).
+- `python -m bench.prefill_gen [--contexts 5000,16500,40000] [--interleave 32768]` (17): Generator + MTP4, greedy
+  generations after long prompts and after the same prompt + 2k tokens (prompt-cache reuse): output hashes, TTFT, peak;
+  then job A decoding while job B's long prompt prefills: A's step gaps and B's TTFT. Compare hashes across env
+  settings (`EXL3_PREFILL_GROUP`, `EXL3_PREFILL_GROUP_BUSY`).
 - `python -m bench.hgemm_bench [--m ...] [--cfgs 4,5,6] [--fp32-out]`: `hgemm_f16acc` vs `hgemm_tma` configs at the
   model's projection shapes, with a bit-exactness check. Back-to-back numbers understate in-model differences
   because sustained GEMMs are power-capped.

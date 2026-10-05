@@ -27,9 +27,9 @@ within 0.5%.
 | Metric | Upstream v1.5.4 | Now | ninfer NVFP4 |
 |---|---|---|---|
 | Prefill 2k | 3,817 | **6,661** (+75%) | 12,524 |
-| Prefill 8k | 3,664 | **6,325** (+73%) | 11,599 |
-| Prefill 32k | 3,277 | **5,326** (+63%) | 9,713 |
-| Prefill 128k | 2,311 | **3,262** (+41%) | 5,865 |
+| Prefill 8k | 3,664 | **6,860** (+87%) ‡ | 11,599 |
+| Prefill 32k | 3,277 | **5,718** (+74%) ‡ | 9,713 |
+| Prefill 128k | 2,311 | **3,408** (+47%) ‡ | 5,865 |
 | Decode bs1, ctx 0 | 71.7 | **78.6** (+9.5%) | 79.3 (short) |
 | Decode bs1, 32k | 67.2 | **74.3** (+10.6%) | 75.2 |
 | Decode bs1, 128k | 57.2 | **64.9** (+13.5%) | — |
@@ -40,6 +40,10 @@ within 0.5%.
 | MTP5 decode @32k | 121.0 | **142.8** (+18.0%) | — |
 | Plain decode e2e via Generator (12 × 512) | 70.6 | **77.2** (+9.2%) | — |
 | Draft-side VRAM MTP4 / MTP5 (GiB) | 1.19 / 1.33 | **0.632 / 0.634** | — |
+
+‡ After 17 (layer-major prefill, G = 4; 2026-10-05): `results/prefill_ab/r17_group_ab.jsonl`, each length a separate
+prefill (`prefill_ab --separate`), +8.1% / +6.9% / +4.3% paired vs G = 1 (whose medians there, 6,341 / 5,341 / 3,267,
+match the baseline row within 0.3%). Generator TTFT at 16.5k / 40k prompts: 2.87 → 2.72 s / 8.02 → 7.64 s.
 
 Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the fastest draft length at short context
 (+0.4%), MTP4 wins at 32k. The old table's "upstream" column was v1.5.3 measured with the legacy `batch_shape` decode
@@ -65,6 +69,11 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
   The graph's outputs are allocated outside the capture, so it prints no cudaMallocAsync "uncaptured free" warnings
   (fixed 2026-10-05). Its cache holds at most 8 graphs (LRU), using a 32 MiB shared CUDA graph pool plus ≤ 7.6 MiB of
   outputs per graph.
+- **Layer-major multi-chunk prefill, 17:** each module runs over G = 4 consecutive 2048-token chunks (attention and
+  GDN per chunk in order, so the cache/state sequence is unchanged) and every INT8 linear rebuilds its weights once per
+  group instead of per chunk. Bit-exact (logits and generator outputs), +8.1% 8k / +6.9% 32k / +4.3% 128k prefill,
+  +0.45 GiB peak. Module-type allowlist (attention, GDN, dense MLP), else G = 1. The generator groups a job's prefill
+  only while no other job is decoding (`EXL3_PREFILL_GROUP_BUSY`, default 1). Disable: `EXL3_PREFILL_GROUP=1`.
 - **Attention on the 8-bit KV cache, 08:** direct-read decode/verify kernels and a prefill kernel. Disable: `EXL3_QATTN_DECODE=0` and `EXL3_QATTN_PREFILL=0`. The correctness reference was regenerated for this; the old one is in `results/reference/pre08/`.
 
 **Rejected:**
@@ -92,7 +101,11 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
      @32k, plain +3.8%), #4/#7 dropped. The round is now ~98% GPU busy; the draft LM head (2.0 ms, 12%) and verify GEMMs
      are what is left.
    - **Deferred by user (2026-10-04): truncated-vocab draft head (13 #2).** It needs a per-model token-frequency list, which users would have to generate for each new model. Revisit later.
-3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
+3. ~~**Layer-major multi-chunk prefill (approved).**~~ **Done 2026-10-05** (`docs/research/17-layer-major-prefill.md`):
+   G = 4 chunks of 2048 per group by default, bit-exact; prefill +8.1% 8k, +6.9% 32k, +4.3% 128k (ABAB), generator TTFT
+   −5% at 16k–40k, peak VRAM +0.45 GiB. While other jobs decode the generator keeps one chunk per step
+   (`EXL3_PREFILL_GROUP_BUSY=1`; =4 would raise their step gap 0.4 → 1.26 s during a 32k prefill for −7.5% TTFT).
+   Follow-ups (small): group across the near-end recurrent checkpoints (moves checkpoints, ~+2% TTFT), MTP draft prefill.
 4. ~~**Remove the weight-cache code**~~ **Done 2026-10-05** (`EXL3_PREFILL_INT8_WCACHE_GB`, affc9d9 reverted; `exl3.py` / `exl3_int8.py` back to their pre-cache state, `--strict` bit-exact).
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
 6. ~~**Decode graph-boundary idle.**~~ **Done 2026-10-05** with the model-level forward graph (16 §4): plain decode step

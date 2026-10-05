@@ -480,3 +480,32 @@ noise), verdict (kept / reverted / neutral), commit.
   deltas within 0.1%); decode bs1 78.55 / 74.28 / 64.88 vs 71.74 / 67.18 / 57.16 (0/32k/128k); S=5 @32k 67.29 vs 52.83;
   MTP4 / MTP5 e2e 184.1 / 184.8 vs 159.7 / 161.2; @32k 148.8 / 142.8 vs 122.1 / 121.0; plain e2e 77.17 vs 70.65;
   draft-side VRAM 0.632 / 0.634 vs 1.19 / 1.33 GiB; tau 3.291 vs 3.286 (MTP4). MTP numbers match 16 (184.3 / 184.6).
+
+## 2026-10-05 — Layer-major multi-chunk prefill (HANDOFF item 3) — see 17
+- Hypothesis (07 §5/§6): the INT8 weight reconstruct is 10.8% of 8k prefill and runs once per layer per 2048-chunk;
+  running each module over G consecutive chunks with one rebuild per group removes (1 − 1/G) of it, bit-exact.
+  Estimate +5% at G = 2, +7–8% at G = 4; cost ~one block of INT8 weights (~0.4 GB) + G chunk hidden states.
+- Built: `exllamav3/model/prefill_group.py` (`Model.prefill_group`, `Model.prefill_group_size`; module-type allowlist
+  Embedding / norms / Linear / TransformerBlock over Attention or GatedDeltaNet with GatedMLP or MLP, else G = 1;
+  per-chunk params, recurrent positions set per chunk), `exl3_int8.weight_group_scope` (reuse (wq, sw) per linear
+  within a module's group, budget `EXL3_PREFILL_GROUP_WCACHE_MB` = 1024), generator: `Job.prefill_group_chunks`
+  appends the chunks later steps would plan, stopping at cached pages / partial-page matches / recurrent checkpoint
+  boundaries / the last-page stash; per-chunk post-processing (MTP shift + draft prefill, page bookkeeping, hashes)
+  unchanged and after the forward. `EXL3_PREFILL_GROUP` (default 4 where INT8 prefill is on, 1 = off),
+  `EXL3_PREFILL_GROUP_BUSY` (default 1: one chunk per step while other jobs decode). Bench: `prefill_ab --separate`,
+  `measure.prefill_chunks`, `chunk_numerics` groups per env, `bench/prefill_gen.py` (generator hashes/TTFT/interleave).
+- Correctness: `chunk_numerics --context 16384` G = 2 / 4 / 3 vs saved G = 1: bit-exact. Generator MTP4 greedy at
+  5k / 16.5k / 40k prompts + prompt-cache reuse (+2k suffix): identical hashes for G = 1 / 2 / 4, 2 rounds.
+  `correctness --strict` PASS (`results/correctness/20261005T183145Z_r17-group.json`).
+- Prefill ABAB (`--separate`, 3 rounds, `results/prefill_ab/r17_group_ab.jsonl`), G = 4 vs 1: 2k −0.3% [−1.7, +0.1]
+  (one chunk, noise), 8k **+8.1%** [+6.7, +8.2], 32k **+6.9%** [+5.6, +7.1], 128k **+4.3%** [+3.5, +4.3]; G = 2:
+  +5.1 / +4.3 / +2.7%. G = 8 vs 4 (`r17_g4_vs_g8_ab.jsonl`): +0.6% 32k, +0.3% 128k (noise) for 2x step length and
+  +0.16 GB -> default 4. Peak alloc over the run (128k): 18.97 -> 19.34 (G = 2) -> 19.42 (G = 4) -> 19.57 GiB (G = 8).
+- Generator (`results/prefill_ab/r17_generator.jsonl`): TTFT 16.5k 2.865 -> 2.722 s (−5.0%), 40k 8.02 -> 7.64 s
+  (−4.7%), 5k unchanged (the last ~4k prompt tokens stay ungrouped: near-end checkpoint every 2048). Peak +0.45 GiB.
+  Interleave (A decoding MTP4 at 17.3 ms/step, B = 32.8k prompt): A's step gap while B prefills 398 ms (G = 1) /
+  400 ms (G = 4, busy 1, default) / 681 ms (busy 2) / 1,261 ms (busy 4, max 1.56 s); B TTFT 6.52 / 6.55 / 6.24 /
+  6.03 s.
+- Quick suite vs baseline_v154 (`results/20261005T183147Z_r17-group.json`): prefill 8k +5.4%, 32k +6.3% (suite pass
+  timed at marks: the 8k mark sees groups 1+3), decode / S=5 / MTP neutral (±0.1%), MTP outputs identical.
+- Verdict: kept, default G = 4 / busy 1. GPU idle (0%, 34–50 C) before every batch; container exl3opt-drafts.
