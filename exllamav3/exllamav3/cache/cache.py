@@ -169,6 +169,8 @@ class Cache:
         for layer in rl:
             for instance in self.model.get_layer_instances(layer.layer_idx):
                 self.recurrent_layers[instance] = layer.layer_state_cls(layer, max_batch_size, max_history, id(self))
+        # Recurrent layers that roll back speculative windows by replaying recorded inputs (GDNLayerState)
+        self.recurrent_replay = any(getattr(l, "replay", False) for l in self.recurrent_layers.values())
 
         # Attach
         self.recurrent_instances = {}

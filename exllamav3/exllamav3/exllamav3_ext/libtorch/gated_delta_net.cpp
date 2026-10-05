@@ -55,7 +55,8 @@ void BC_GatedDeltaNet::run_bsz1_b
         k_head_dim,
         v_head_dim,
         c10::nullopt,
-        false
+        false,
+        c10::nullopt
     );
 
     norm->run(core_attn_out, core_attn_out_f, z);
@@ -221,6 +222,7 @@ void BC_GatedDeltaNetSplit::run_bszN_gr
     at::Tensor& recurrent_state,
     const at::Tensor& slots,
     bool history,
+    const c10::optional<at::Tensor>& replay,
     Slot& s,
     Graph* graph
 )
@@ -313,6 +315,7 @@ void BC_GatedDeltaNetSplit::run_bszN_gr
         v_head_dim,
         slots,
         history,
+        replay,
         graph
     );
 
@@ -330,7 +333,8 @@ void BC_GatedDeltaNetSplit::run_bszN
     at::Tensor& conv_state,
     at::Tensor& recurrent_state,
     const at::Tensor& slots,
-    bool history
+    bool history,
+    const c10::optional<at::Tensor>& replay
 )
 {
     py::gil_scoped_release release;
@@ -344,12 +348,16 @@ void BC_GatedDeltaNetSplit::run_bszN
     Slot& s = slot(bsz, seqlen, history);
     TORCH_CHECK(s.configured, "BC_GatedDeltaNetSplit::run_bszN: slot not configured");
 
+    // Replay recording only applies to history (verify) passes
+    bool record = history && replay.has_value();
+
     if (s.graph->disabled || (!s.graph->ready && !s.graph->ready_to_record))
     {
-        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, s, nullptr);
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
         s.graph->ready_to_record = true;
         s.graph_state_size = (int) conv_state.size(2);
         s.graph_hist_stride = (int) recurrent_state.size(1);
+        s.graph_record = record;
         return;
     }
 
@@ -357,16 +365,17 @@ void BC_GatedDeltaNetSplit::run_bszN
     // so a cache with different dimensions falls back to the eager path. The snapshot is per slot:
     // another slot's eager run against a second cache must not re-arm this slot's replay
     if ((int) conv_state.size(2) != s.graph_state_size ||
-        (int) recurrent_state.size(1) != s.graph_hist_stride)
+        (int) recurrent_state.size(1) != s.graph_hist_stride ||
+        record != s.graph_record)
     {
-        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, s, nullptr);
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
         return;
     }
 
     if (!s.graph->ready)
     {
         s.graph->capture_begin();
-        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, s, s.graph.get());
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, s.graph.get());
         s.graph->capture_end();
     }
 
@@ -407,6 +416,16 @@ void BC_GatedDeltaNetSplit::run_bszN
             PPTR(GP_gdn_rule_slots, (void*) slots.data_ptr()),
             PPTR(GP_gemm_C,         (void*) y.data_ptr())           // o_proj output
         };
+    // The replay buffer follows the slots in the recording kernel's patch sites
+    if (record)
+    {
+        for (auto it = args.begin(); it != args.end(); ++it)
+            if (std::get<0>(*it) == GP_gdn_rule_slots)
+            {
+                args.insert(it + 1, PPTR(GP_gdn_rule_replay, (void*) replay.value().data_ptr()));
+                break;
+            }
+    }
     // The o_proj bias add runs in place on y, which is a different tensor every call
     if (o_proj->bias)
     {
@@ -481,6 +500,7 @@ void BC_Mamba2::run_bszN_gr
     at::Tensor& recurrent_state,
     const at::Tensor& slots,
     bool history,
+    const c10::optional<at::Tensor>& replay,
     Slot& s,
     Graph* graph
 )
@@ -534,6 +554,7 @@ void BC_Mamba2::run_bszN_gr
         v_head_dim,
         slots,
         history,
+        replay,
         graph
     );
 
@@ -565,7 +586,8 @@ void BC_Mamba2::run_bszN
     at::Tensor& conv_state,
     at::Tensor& recurrent_state,
     const at::Tensor& slots,
-    bool history
+    bool history,
+    const c10::optional<at::Tensor>& replay
 )
 {
     py::gil_scoped_release release;
@@ -579,12 +601,16 @@ void BC_Mamba2::run_bszN
     Slot& s = slot(bsz, seqlen, history);
     TORCH_CHECK(s.configured, "BC_Mamba2::run_bszN: slot not configured");
 
+    // Replay recording only applies to history (verify) passes
+    bool record = history && replay.has_value();
+
     if (s.graph->disabled || (!s.graph->ready && !s.graph->ready_to_record))
     {
-        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, s, nullptr);
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
         s.graph->ready_to_record = true;
         s.graph_state_size = (int) conv_state.size(2);
         s.graph_hist_stride = (int) recurrent_state.size(1);
+        s.graph_record = record;
         return;
     }
 
@@ -592,16 +618,17 @@ void BC_Mamba2::run_bszN
     // so a cache with different dimensions falls back to the eager path. The snapshot is per slot:
     // another slot's eager run against a second cache must not re-arm this slot's replay
     if ((int) conv_state.size(2) != s.graph_state_size ||
-        (int) recurrent_state.size(1) != s.graph_hist_stride)
+        (int) recurrent_state.size(1) != s.graph_hist_stride ||
+        record != s.graph_record)
     {
-        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, s, nullptr);
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, nullptr);
         return;
     }
 
     if (!s.graph->ready)
     {
         s.graph->capture_begin();
-        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, s, s.graph.get());
+        run_bszN_gr(x, y, conv_state, recurrent_state, slots, history, replay, s, s.graph.get());
         s.graph->capture_end();
     }
 
@@ -615,6 +642,8 @@ void BC_Mamba2::run_bszN
     args.emplace_back(GP_conv1d_slots,   (void*) slots.data_ptr());
     args.emplace_back(GP_gdn_rule_state, (void*) recurrent_state.data_ptr());
     args.emplace_back(GP_gdn_rule_slots, (void*) slots.data_ptr());
+    if (record)
+        args.emplace_back(GP_gdn_rule_replay, (void*) replay.value().data_ptr());
     if (s.yp)
         args.emplace_back(GP_copy2d_dst, (void*) y.data_ptr());
     else

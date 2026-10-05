@@ -38,45 +38,63 @@ from ..util import profile_opt
 from .attention_fn.bc_attn import MAX_BSZ as _BC_MAX_BSZ, MAX_QLEN as _BC_MAX_QLEN
 from ..cache.recurrent import host_copy
 
+# Speculative-decoding rollback by replay (gdn_replay.cu), for every recurrent layer that keeps its state in
+# GDNLayerState (GatedDeltaNet incl. KDA, Mamba2). With a recurrent history (cache max_history > 0) the state
+# keeps no per-position copies: a verify pass leaves the state untouched and records each token's update
+# inputs (~21 KB per token per layer), and the commit after acceptance (GDNState.rewind) replays the
+# accepted tokens into the state. Bit-identical to the history path. EXL3_RECURRENT_REPLAY=0 restores the
+# per-position history states (max_history extra full states per slot and layer)
+_recurrent_replay_enable = os.environ.get("EXL3_RECURRENT_REPLAY", "1") != "0"
+_REPLAY_GDN, _REPLAY_KDA, _REPLAY_MAMBA2 = 0, 1, 2
 
-def _collect_rewind_jobs(layers, slot: int, last_history: int, num_tokens: int):
-    """Split a batch of recurrent-layer states into per-device (conv_jobs, state_jobs) for the
+
+def _collect_rewind_jobs(layers, slot: int, last_history: int, num_tokens: int, replay_len: int = 0):
+    """Split a batch of recurrent-layer states into per-device (conv_jobs, state_jobs, replay_jobs) for the
     batched rewind kernels. With layer-split loading a single cache's GDN layers span multiple
     devices, so jobs must be grouped by the device each layer's state actually lives on --
     launching them all under one device index dereferences foreign pointers (illegal memory
     access on any multi-GPU split). Only GDNLayerState instances (GDN and Mamba2 alike) are
     batched; any other recurrent-state type sharing the same cache (e.g. SWA, short-conv)
-    falls back to its own .rewind() call, unchanged."""
+    falls back to its own .rewind() call, unchanged.
+    Layers in replay mode commit the first replay_len - num_tokens tokens of the last verify window
+    (replay_jobs, grouped by kernel geometry) instead of copying a history state."""
     jobs_by_device = {}
     for l in layers:
         if isinstance(l, GDNLayerState):
             # l.device may be a plain string ("cuda:0") in some TP contexts rather than a
             # torch.device, so normalize rather than assume a .index attribute
             device_index = torch.device(l.device).index
-            conv_jobs, state_jobs = jobs_by_device.setdefault(device_index, ([], []))
+            conv_jobs, state_jobs, replay_jobs = jobs_by_device.setdefault(device_index, ([], [], {}))
             cj = l.rewind_conv_job(slot, last_history, num_tokens)
             if cj is not None:
                 conv_jobs.append(cj)
-            sj = l.rewind_state_job(slot, last_history, num_tokens)
-            if sj is not None:
-                state_jobs.append(sj)
+            if l.replay:
+                rj = l.replay_job(slot, replay_len - num_tokens) if replay_len else None
+                if rj is not None:
+                    replay_jobs.setdefault(l.replay_geometry, []).append(rj)
+            else:
+                sj = l.rewind_state_job(slot, last_history, num_tokens)
+                if sj is not None:
+                    state_jobs.append(sj)
         else:
             l.rewind(slot, last_history, num_tokens)
     return jobs_by_device
 
 
 def _dispatch_rewind_jobs(jobs_by_device):
-    for device_index, (conv_jobs, state_jobs) in jobs_by_device.items():
+    for device_index, (conv_jobs, state_jobs, replay_jobs) in jobs_by_device.items():
         if conv_jobs:
             ext.batched_conv_rewind(conv_jobs, device_index)
         if state_jobs:
             ext.batched_state_rewind(state_jobs, device_index)
+        for geometry, jobs in replay_jobs.items():
+            ext.batched_state_replay(jobs, device_index, *geometry)
 
 
-def mp_cache_recurrent_rewind(local_context: dict, cache_id: int, slot: int, last_history, num_tokens):
+def mp_cache_recurrent_rewind(local_context: dict, cache_id: int, slot: int, last_history, num_tokens, replay_len = 0):
     recurrent_modules = local_context["recurrent_modules"]
     layers = [module.tp_recurrent_lookup[cache_id] for module in recurrent_modules]
-    _dispatch_rewind_jobs(_collect_rewind_jobs(layers, slot, last_history, num_tokens))
+    _dispatch_rewind_jobs(_collect_rewind_jobs(layers, slot, last_history, num_tokens, replay_len))
 
 
 class GDNState:
@@ -95,6 +113,8 @@ class GDNState:
         self.position = position
         self.cache = cache
         self.last_history = 0
+        # Tokens of the last verify window recorded for replay and not committed yet (replay mode)
+        self.replay_len = 0
         self.exported = exported
 
         if not exported:
@@ -118,18 +138,30 @@ class GDNState:
 
 
     def free(self):
+        self.replay_len = 0
         self.cache.release_state(self)
 
 
     def rewind(self, num_tokens: int):
+        """After a verify (history) pass: discard the last num_tokens positions. Also the commit point of
+        recurrent-state replay, so a fully accepted window still needs rewind(0) (as for the conv window)"""
+        replay_len = self.replay_len
+        assert not replay_len or num_tokens <= replay_len, "rewind past the recorded verify window"
         if not self.cache.model.loaded_tp:
             _dispatch_rewind_jobs(_collect_rewind_jobs(
-                self.cache.get_all_recurrent_layers().values(), self.slot, self.last_history, num_tokens
+                self.cache.get_all_recurrent_layers().values(), self.slot, self.last_history, num_tokens, replay_len
             ))
         else:
-            self.cache.model.tp_dispatch_all(mp_cache_recurrent_rewind, (id(self.cache), self.slot, self.last_history, num_tokens))
+            self.cache.model.tp_dispatch_all(mp_cache_recurrent_rewind, (id(self.cache), self.slot, self.last_history, num_tokens, replay_len))
         self.position -= num_tokens
         self.last_history = 0
+        self.replay_len = 0
+
+
+    def flush_replay(self):
+        """Commit a recorded verify window in full if nothing rewound it (state consumers call this first)"""
+        if self.replay_len:
+            self.rewind(0)
 
 
     def rollback_capacity(self):
@@ -139,6 +171,7 @@ class GDNState:
 
 
     def stash(self):
+        self.flush_replay()
         stashed = {
             "position": self.position,
             "checkpoint_size": self.checkpoint_size
@@ -178,6 +211,7 @@ class GDNState:
 
     def reset(self):
         self.position = 0
+        self.replay_len = 0
 
 
 class GDNLayerState:
@@ -188,6 +222,7 @@ class GDNLayerState:
         max_batch_size: int,
         max_history: int,
         cache_id: int,
+        replay: bool | None = None,
     ):
         self.module = module
         self.conv_state = torch.empty(
@@ -195,11 +230,29 @@ class GDNLayerState:
             dtype = torch.bfloat16,
             device = "meta"
         )
+        # Replay mode (see _recurrent_replay_enable): one state per slot plus a replay buffer of
+        # max_history + 1 input rows, instead of max_history + 1 states per slot
+        if replay is None:
+            replay = _recurrent_replay_enable and max_history > 0
+        self.replay = replay
         self.recurrent_state = torch.empty(
-            (max_batch_size, max_history + 1, module.num_v_heads, module.k_head_dim, module.v_head_dim),
+            (max_batch_size, 1 if replay else max_history + 1, module.num_v_heads, module.k_head_dim, module.v_head_dim),
             dtype = torch.float,
             device = "meta"
         )
+        self.replay_buf = None
+        self.replay_geometry = None
+        if replay:
+            if getattr(module, "module_name", None) == "Mamba2":
+                kind = _REPLAY_MAMBA2
+            else:
+                kind = _REPLAY_KDA if getattr(module, "kda", False) else _REPLAY_GDN
+            nv = module.num_v_heads
+            g_dim = nv * (module.k_head_dim if kind == _REPLAY_KDA else 1)
+            row_bytes = ext.gdn_replay_row_bytes(module.fdim_qkv, g_dim, nv)
+            self.replay_buf = torch.empty((max_batch_size, max_history + 1, row_bytes), dtype = torch.uint8, device = "meta")
+            # batched_state_replay(kind, num_k_heads, num_v_heads, k_head_dim, v_head_dim)
+            self.replay_geometry = (kind, module.num_k_heads, nv, module.k_head_dim, module.v_head_dim)
         self.device = None
         self.max_history = max_history
         self.max_batch_size = max_batch_size
@@ -214,7 +267,8 @@ class GDNLayerState:
 
 
     def storage_size(self):
-        return sum(t.numel() * t.element_size() for t in [self.conv_state, self.recurrent_state])
+        return sum(t.numel() * t.element_size() for t in [self.conv_state, self.recurrent_state, self.replay_buf]
+                   if t is not None)
 
 
     def alloc(self, device):
@@ -222,12 +276,16 @@ class GDNLayerState:
         self.recurrent_state = torch.empty_like(self.recurrent_state, device = device)
         self.conv_state.zero_()
         self.recurrent_state.zero_()
+        if self.replay_buf is not None:
+            self.replay_buf = torch.zeros_like(self.replay_buf, device = device)
         self.device = device
 
 
     def free(self):
         self.conv_state = torch.empty_like(self.conv_state, device = "meta")
         self.recurrent_state = torch.empty_like(self.recurrent_state, device = "meta")
+        if self.replay_buf is not None:
+            self.replay_buf = torch.empty_like(self.replay_buf, device = "meta")
         self.device = None
 
 
@@ -244,9 +302,36 @@ class GDNLayerState:
         )
 
 
-    def rewind(self, slot: int, last_history: int, num_tokens: int):
-        assert num_tokens <= last_history
-        if num_tokens > 0:
+    def get_replay_tensor(self):
+        """Replay buffer for a verify pass in replay mode, else None (per-position history states)"""
+        return self.replay_buf
+
+
+    def replay_job(self, slot: int, num_tokens: int):
+        """Job descriptor for ext.batched_state_replay: commit the first num_tokens recorded tokens of the
+        slot's last verify window into its state"""
+        if num_tokens <= 0:
+            return None
+        assert num_tokens <= self.replay_buf.shape[1]
+        rs, rb = self.recurrent_state, self.replay_buf
+        return ext.StateReplayJob(
+            rs.data_ptr() + slot * rs.stride(0) * rs.element_size(),
+            rb.data_ptr() + slot * rb.stride(0),
+            num_tokens,
+        )
+
+
+    def rewind(self, slot: int, last_history: int, num_tokens: int, replay_len: int = 0):
+        if self.replay:
+            if replay_len:
+                rj = self.replay_job(slot, replay_len - num_tokens)
+                if rj is not None:
+                    ext.batched_state_replay([rj], torch.device(self.device).index, *self.replay_geometry)
+            num_tokens_state = 0
+        else:
+            assert num_tokens <= last_history
+            num_tokens_state = num_tokens
+        if num_tokens_state > 0:
             r_state = self.recurrent_state[slot, 0]
             r_state_rewind = self.recurrent_state[slot, last_history + 1 - num_tokens]
             r_state.copy_(r_state_rewind)
@@ -318,6 +403,7 @@ class GDNLayerState:
                 "cache_id": self.cache_id,
                 "max_history": self.max_history,
                 "max_batch_size": self.max_batch_size,
+                "replay": self.replay,
             }
         }
 
@@ -1027,10 +1113,13 @@ class GatedDeltaNet(Module):
             else:
                 rsl = rsg[0].cache.get_recurrent_layer(layer_instance)
             conv_state, recurrent_state = rsl.get_state_tensors()
+            # Verify window with recurrent-state replay: the state is left as is, inputs are recorded
+            replay = rsl.get_replay_tensor() if save_history else None
             save_state = True
         else:
             recurrent_slots = None
             conv_state, recurrent_state = None, None
+            replay = None
             save_state = False
             save_history = False  # no SD without prior state, for simplicity
 
@@ -1072,7 +1161,7 @@ class GatedDeltaNet(Module):
                 else:
                     self._bc_configure_slot(bsz, seqlen, save_history)
             y = torch.empty_like(x, dtype = self.out_dtype or torch.half)
-            self.bc.run_bszN(x, y, conv_state, recurrent_state, recurrent_slots, save_history)
+            self.bc.run_bszN(x, y, conv_state, recurrent_state, recurrent_slots, save_history, replay)
             if self.tp_reduce:
                 self.tp_collect(params["backend"], y)
             return to2(y, out_dtype, self.out_dtype)
@@ -1191,6 +1280,7 @@ class GatedDeltaNet(Module):
             v_head_dim = self.v_head_dim,
             params = params,
             channelwise_g = self.kda,
+            replay = replay,
         )
         del mixed_qkv, beta, g
 

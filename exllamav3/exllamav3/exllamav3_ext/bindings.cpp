@@ -220,9 +220,15 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 
     m.def("gated_delta_net_fused_op", &gated_delta_net_fused_op, "gated_delta_net_fused_op");
     m.def("gated_delta_net_fused_op_2", &gated_delta_net_fused_op_2, "gated_delta_net_fused_op_2");
-    m.def("cuda_recurrent_gated_delta_rule", &cuda_recurrent_gated_delta_rule, "cuda_recurrent_gated_delta_rule");
+    m.def("cuda_recurrent_gated_delta_rule", &cuda_recurrent_gated_delta_rule, "cuda_recurrent_gated_delta_rule",
+          py::arg("mixed_qkv"), py::arg("g"), py::arg("beta"), py::arg("recurrent_state"), py::arg("core_attn_out"),
+          py::arg("num_k_heads"), py::arg("num_v_heads"), py::arg("k_head_dim"), py::arg("v_head_dim"),
+          py::arg("slots"), py::arg("history"), py::arg("replay") = py::none());
     m.def("mamba2_dt_op", &mamba2_dt_op, "mamba2_dt_op");
-    m.def("cuda_recurrent_mamba2", &cuda_recurrent_mamba2, "cuda_recurrent_mamba2");
+    m.def("cuda_recurrent_mamba2", &cuda_recurrent_mamba2, "cuda_recurrent_mamba2",
+          py::arg("mixed_xbc"), py::arg("g"), py::arg("dt"), py::arg("D"), py::arg("recurrent_state"),
+          py::arg("core_attn_out"), py::arg("num_k_heads"), py::arg("num_v_heads"), py::arg("k_head_dim"),
+          py::arg("v_head_dim"), py::arg("slots"), py::arg("history"), py::arg("replay") = py::none());
     m.def("cuda_causal_conv1d_update", &cuda_causal_conv1d_update, "cuda_causal_conv1d_update");
     m.def("gdn_ba_gemv", &gdn_ba_gemv, "gdn_ba_gemv");
     m.def("gdn_lowrank_gemv_f", [](const at::Tensor& x, const at::Tensor& w_t, at::Tensor& y)
@@ -240,6 +246,11 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
         .def(py::init<uintptr_t, uintptr_t, int64_t>());
     m.def("batched_conv_rewind", &batched_conv_rewind, py::arg("jobs"), py::arg("device_index"));
     m.def("batched_state_rewind", &batched_state_rewind, py::arg("jobs"), py::arg("device_index"));
+    py::class_<StateReplayJob>(m, "StateReplayJob")
+        .def(py::init<uintptr_t, uintptr_t, int>());
+    m.def("batched_state_replay", &batched_state_replay, py::arg("jobs"), py::arg("device_index"), py::arg("kind"),
+          py::arg("num_k_heads"), py::arg("num_v_heads"), py::arg("k_head_dim"), py::arg("v_head_dim"));
+    m.def("gdn_replay_row_bytes", &gdn_replay_row_bytes, py::arg("qkv_dim"), py::arg("g_dim"), py::arg("num_v_heads"));
 
     m.def("argmax_sample", &argmax_sample, "argmax_sample");
     m.def("gumbel_sample", &gumbel_sample, "gumbel_sample");

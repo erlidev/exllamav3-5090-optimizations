@@ -58,6 +58,13 @@ def prepare_for_recurrence(input_ids: torch.Tensor, params: dict, model) -> torc
         if rs is not None:
             raise ValueError(f"recurrent_states given without bsz and seqlens")
 
+    # A verify window recorded for replay must be committed before the state is read again; the generator
+    # does this through rewind() after acceptance, this covers callers that run forward passes back to back
+    if rs:
+        for r in rs:
+            if r is not None and getattr(r, "replay_len", 0):
+                r.flush_replay()
+
     # Create slot index tensor
     if rs is not None:
         params["recurrent_slots"] = _get_slot_tensor(tuple(r.slot for r in rs))
@@ -72,4 +79,6 @@ def advance_recurrent_states(input_ids: torch.Tensor, params: dict, model):
         for r in rs:
             r.position += seqlen
             r.last_history = (seqlen - 1) if history else 0
+            if history and getattr(getattr(r, "cache", None), "recurrent_replay", False):
+                r.replay_len = seqlen
             r.post_advance()

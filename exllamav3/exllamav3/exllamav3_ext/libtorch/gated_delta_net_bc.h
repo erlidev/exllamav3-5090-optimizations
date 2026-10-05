@@ -164,7 +164,15 @@ py::class_<BC_GatedDeltaNetSplit, std::shared_ptr<BC_GatedDeltaNetSplit>>(m, "BC
     py::arg("z_xh"),
     py::arg("o_xh")
 )
-.def("run_bszN", &BC_GatedDeltaNetSplit::run_bszN)
+.def("run_bszN", &BC_GatedDeltaNetSplit::run_bszN,
+    py::arg("x"),
+    py::arg("y"),
+    py::arg("conv_state"),
+    py::arg("recurrent_state"),
+    py::arg("slots"),
+    py::arg("history"),
+    py::arg("replay") = py::none()
+)
 .def("set_qkvz_bundle", &BC_GatedDeltaNetSplit::set_qkvz_bundle,
     py::arg("ptrs_trellis"),
     py::arg("ptrs_suh"),
@@ -234,4 +242,12 @@ py::class_<BC_Mamba2, std::shared_ptr<BC_Mamba2>>(m, "BC_Mamba2").def
     py::arg("in_xh"),
     py::arg("o_xh")
 )
-.def("run_bszN", &BC_Mamba2::run_bszN);
+.def("run_bszN", &BC_Mamba2::run_bszN,
+    py::arg("x"),
+    py::arg("y"),
+    py::arg("conv_state"),
+    py::arg("recurrent_state"),
+    py::arg("slots"),
+    py::arg("history"),
+    py::arg("replay") = py::none()
+);

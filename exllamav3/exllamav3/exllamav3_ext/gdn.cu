@@ -14,7 +14,7 @@ using bfloat16 = __nv_bfloat16;
 #define MAX_K_HEADS 32
 #define MAX_V_HEADS 64
 
-#define SUBK 4
+#define SUBK GDN_SUBK
 
 #define FUSED_OP_2_THREADS 512
 #define FUSED_OP_3_THREADS 256
@@ -861,6 +861,7 @@ void cuda_recurrent_gated_delta_rule_gr
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
     bool history,
+    const c10::optional<at::Tensor>& replay,
     Graph* graph
 )
 {
@@ -896,7 +897,7 @@ void cuda_recurrent_gated_delta_rule_gr
                 "beta must be [bsz, seqlen, num_v_heads]");
     TORCH_CHECK(recurrent_state.dim() == 5 &&
                 recurrent_state.size(0) >= (slots.has_value() ? 1 : bsz) &&
-                recurrent_state.size(1) >= (history ? seqlen : 1) &&
+                recurrent_state.size(1) >= (history && !replay.has_value() ? seqlen : 1) &&
                 recurrent_state.size(2) == num_v_heads &&
                 recurrent_state.size(3) == k_head_dim &&
                 recurrent_state.size(4) == v_head_dim,
@@ -923,6 +924,15 @@ void cuda_recurrent_gated_delta_rule_gr
                     "slots must be [bsz]");
         TORCH_CHECK(slots.value().device() == mixed_qkv.device(),
                     "slots must be on the same device as mixed_qkv");
+    }
+
+    // Speculative verify with recurrent-state replay: state read only, inputs recorded (gdn_replay.cu)
+    if (history && replay.has_value())
+    {
+        cuda_recurrent_record_gr(mixed_qkv, g, beta, nullptr, recurrent_state, core_attn_out, num_k_heads,
+                                 num_v_heads, k_head_dim, v_head_dim, slots_ptr, replay.value(),
+                                 channelwise ? GDN_REPLAY_KDA : GDN_REPLAY_GDN, graph);
+        return;
     }
 
     int v_split = (bsz == 1 && k_head_dim <= 128 && v_head_dim == 128 && num_v_heads <= 64) ? 4 : 1;
@@ -1026,12 +1036,13 @@ void cuda_recurrent_gated_delta_rule
     int k_head_dim,
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
-    bool history
+    bool history,
+    const c10::optional<at::Tensor>& replay
 )
 {
     cuda_recurrent_gated_delta_rule_gr(
         mixed_qkv, g, beta, recurrent_state, core_attn_out,
-        num_k_heads, num_v_heads, k_head_dim, v_head_dim, slots, history, nullptr);
+        num_k_heads, num_v_heads, k_head_dim, v_head_dim, slots, history, replay, nullptr);
 }
 
 // Mamba2 decode helper for the BC graph: reads the in_proj output [z, xBC, dt] (float, row
@@ -1178,6 +1189,7 @@ void cuda_recurrent_mamba2_gr
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
     bool history,
+    const c10::optional<at::Tensor>& replay,
     Graph* graph
 )
 {
@@ -1202,7 +1214,7 @@ void cuda_recurrent_mamba2_gr
     TORCH_CHECK(D.dim() == 1 && D.size(0) == num_v_heads, "D must be [num_v_heads]");
     TORCH_CHECK(recurrent_state.dim() == 5 &&
                 recurrent_state.size(0) >= (slots.has_value() ? 1 : bsz) &&
-                recurrent_state.size(1) >= (history ? seqlen : 1) &&
+                recurrent_state.size(1) >= (history && !replay.has_value() ? seqlen : 1) &&
                 recurrent_state.size(2) == num_v_heads &&
                 recurrent_state.size(3) == k_head_dim &&
                 recurrent_state.size(4) == v_head_dim,
@@ -1230,6 +1242,15 @@ void cuda_recurrent_mamba2_gr
                     "slots must be [bsz]");
         TORCH_CHECK(slots.value().device() == mixed_xbc.device(),
                     "slots must be on the same device as mixed_xbc");
+    }
+
+    // Speculative verify with recurrent-state replay: state read only, inputs recorded (gdn_replay.cu)
+    if (history && replay.has_value())
+    {
+        cuda_recurrent_record_gr(mixed_xbc, g, dt, (const float*) D.data_ptr(), recurrent_state, core_attn_out,
+                                 num_k_heads, num_v_heads, k_head_dim, v_head_dim, slots_ptr, replay.value(),
+                                 GDN_REPLAY_MAMBA2, graph);
+        return;
     }
 
     dim3 blocks(bsz, num_v_heads, 1);
@@ -1298,12 +1319,13 @@ void cuda_recurrent_mamba2
     int k_head_dim,
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
-    bool history
+    bool history,
+    const c10::optional<at::Tensor>& replay
 )
 {
     cuda_recurrent_mamba2_gr(
         mixed_xbc, g, dt, D, recurrent_state, core_attn_out,
-        num_k_heads, num_v_heads, k_head_dim, v_head_dim, slots, history, nullptr);
+        num_k_heads, num_v_heads, k_head_dim, v_head_dim, slots, history, replay, nullptr);
 }
 
 #define CONV1D_MAX_K 16

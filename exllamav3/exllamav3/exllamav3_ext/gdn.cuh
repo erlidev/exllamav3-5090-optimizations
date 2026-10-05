@@ -5,6 +5,10 @@
 
 class Graph;
 
+// k-slices per state column in the recurrent delta-rule kernels (gdn.cu, gdn_replay.cu). Part of the
+// summation order: the replay kernels must use the same split to stay bit-identical to the legacy path
+#define GDN_SUBK 4
+
 void gated_delta_net_fused_op
 (
     const at::Tensor& mixed_qkvz,
@@ -45,7 +49,8 @@ void cuda_recurrent_gated_delta_rule
     int k_head_dim,
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
-    bool history
+    bool history,
+    const c10::optional<at::Tensor>& replay
 );
 
 void cuda_recurrent_gated_delta_rule_gr
@@ -61,6 +66,7 @@ void cuda_recurrent_gated_delta_rule_gr
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
     bool history,
+    const c10::optional<at::Tensor>& replay,
     Graph* graph
 );
 
@@ -109,7 +115,8 @@ void cuda_recurrent_mamba2
     int k_head_dim,
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
-    bool history
+    bool history,
+    const c10::optional<at::Tensor>& replay
 );
 
 void cuda_recurrent_mamba2_gr
@@ -126,6 +133,7 @@ void cuda_recurrent_mamba2_gr
     int v_head_dim,
     const c10::optional<at::Tensor>& slots,
     bool history,
+    const c10::optional<at::Tensor>& replay,
     Graph* graph
 );
 
@@ -248,3 +256,54 @@ struct StateRewindJob
 
 void batched_conv_rewind(std::vector<ConvRewindJob> const& jobs, int device_index);
 void batched_state_rewind(std::vector<StateRewindJob> const& jobs, int device_index);
+
+// Recurrent-state replay for speculative decoding (gdn_replay.cu). With a replay buffer, a history
+// (verify) pass leaves the state untouched and records each token's update inputs; the commit after
+// acceptance replays the accepted tokens into the state
+
+#define GDN_REPLAY_GDN 0        // per-head decay, delta rule (Qwen3-Next / Qwen3.5 GatedDeltaNet)
+#define GDN_REPLAY_KDA 1        // per-k-channel decay (Kimi / GLM KDA)
+#define GDN_REPLAY_MAMBA2 2     // Mamba2 (SSD), no delta correction
+
+// One layer's commit: apply the first n recorded tokens of the slot's replay rows to its state in place
+struct StateReplayJob
+{
+    uintptr_t state;            // the slot's state [num_v_heads, k_head_dim, v_head_dim] fp32
+    uintptr_t replay;           // the slot's replay rows
+    int n;
+
+    StateReplayJob() = default;
+    StateReplayJob(uintptr_t _state, uintptr_t _replay, int _n) :
+        state(_state), replay(_replay), n(_n) {}
+};
+
+int gdn_replay_row_bytes(int qkv_dim, int g_dim, int num_v_heads);
+
+void cuda_recurrent_record_gr
+(
+    const at::Tensor& mixed_qkv,
+    const at::Tensor& g,
+    const at::Tensor& beta,
+    const float* D,
+    at::Tensor& recurrent_state,
+    at::Tensor& core_attn_out,
+    int num_k_heads,
+    int num_v_heads,
+    int k_head_dim,
+    int v_head_dim,
+    const int* slots_ptr,
+    const at::Tensor& replay,
+    int kind,
+    Graph* graph
+);
+
+void batched_state_replay
+(
+    std::vector<StateReplayJob> const& jobs,
+    int device_index,
+    int kind,
+    int num_k_heads,
+    int num_v_heads,
+    int k_head_dim,
+    int v_head_dim
+);

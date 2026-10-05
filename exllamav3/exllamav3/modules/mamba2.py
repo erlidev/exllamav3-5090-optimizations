@@ -384,10 +384,13 @@ class Mamba2(Module):
             else:
                 rsl = rsg[0].cache.get_recurrent_layer(layer_instance)
             conv_state, recurrent_state = rsl.get_state_tensors()
+            # Verify window with recurrent-state replay: the state is left as is, inputs are recorded
+            replay = rsl.get_replay_tensor() if save_history else None
             save_state = True
         else:
             recurrent_slots = None
             conv_state, recurrent_state = None, None
+            replay = None
             save_state = False
             save_history = False  # no SD without prior state, for simplicity
 
@@ -404,7 +407,7 @@ class Mamba2(Module):
             if self.bc.needs_configure(bsz, seqlen, save_history):
                 self._bc_configure_slot(bsz, seqlen, save_history)
             y = torch.empty_like(x, dtype = self.out_dtype or torch.half)
-            self.bc.run_bszN(x, y, conv_state, recurrent_state, recurrent_slots, save_history)
+            self.bc.run_bszN(x, y, conv_state, recurrent_state, recurrent_slots, save_history, replay)
             if self.tp_reduce:
                 self.tp_collect(params["backend"], y)
             return to2(y, out_dtype, self.out_dtype)
@@ -462,6 +465,7 @@ class Mamba2(Module):
                 self.v_head_dim,
                 recurrent_slots,
                 save_history,
+                replay,
             )
 
         # Grouped, gated norm: y = groupnorm(y * silu(z)) * w

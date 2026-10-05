@@ -134,6 +134,7 @@ def gated_delta_rule_fn(
     v_head_dim: int,
     params: dict = None,
     channelwise_g: bool = False,
+    replay: torch.Tensor | None = None,
 ):
     if params is None:
         params = {}
@@ -188,6 +189,7 @@ def gated_delta_rule_fn(
             v_head_dim,
             recurrent_slots,
             history,
+            replay,
         )
         return core_attn_out
 
@@ -244,6 +246,7 @@ def gated_delta_rule_fn(
             v_head_dim,
             recurrent_slots,
             history,
+            replay,
         )
 
     return core_attn_out

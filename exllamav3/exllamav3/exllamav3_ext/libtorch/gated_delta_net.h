@@ -187,6 +187,7 @@ struct BC_GatedDeltaNetSplit
         // be patched): set on the slot's first eager run, checked before every replay
         int graph_state_size = -1;
         int graph_hist_stride = -1;
+        bool graph_record = false;      // captured with the replay-recording verify kernel
 
         std::unique_ptr<Graph> graph;
     };
@@ -335,6 +336,7 @@ struct BC_GatedDeltaNetSplit
         at::Tensor& recurrent_state,
         const at::Tensor& slots,
         bool history,
+        const c10::optional<at::Tensor>& replay,
         Slot& s,
         Graph* graph
     );
@@ -346,7 +348,8 @@ struct BC_GatedDeltaNetSplit
         at::Tensor& conv_state,
         at::Tensor& recurrent_state,
         const at::Tensor& slots,
-        bool history
+        bool history,
+        const c10::optional<at::Tensor>& replay
     );
 };
 
@@ -410,6 +413,7 @@ struct BC_Mamba2
         // Per-slot state geometry snapshot (see BC_GatedDeltaNetSplit::Slot)
         int graph_state_size = -1;
         int graph_hist_stride = -1;
+        bool graph_record = false;      // captured with the replay-recording verify kernel
 
         std::unique_ptr<Graph> graph;
     };
@@ -497,6 +501,7 @@ struct BC_Mamba2
         at::Tensor& recurrent_state,
         const at::Tensor& slots,
         bool history,
+        const c10::optional<at::Tensor>& replay,
         Slot& s,
         Graph* graph
     );
@@ -508,6 +513,7 @@ struct BC_Mamba2
         at::Tensor& conv_state,
         at::Tensor& recurrent_state,
         const at::Tensor& slots,
-        bool history
+        bool history,
+        const c10::optional<at::Tensor>& replay
     );
 };
