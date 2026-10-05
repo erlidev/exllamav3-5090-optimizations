@@ -1154,6 +1154,12 @@ class CustomSampler(Sampler):
             if fused_tail is not None:
                 head = simplified[:i]
 
+        self.greedy_positionwise = (
+            bool(simplified) and type(simplified[-1]) is SS_Argmax and
+            all(type(s) in (SS_Temperature, SS_MinP, SS_TopK, SS_TopP) for s in simplified[:-1]) and
+            not self.reqs_past_ids and not self.reqs_torch_seed
+        )
+
         if fused_tail is not None:
             self.steps = head + [fused_tail]
             self.fused_only = not head

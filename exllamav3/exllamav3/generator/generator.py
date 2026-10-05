@@ -1,5 +1,6 @@
 from __future__ import annotations
 import logging
+import os
 import torch
 from ..model.model import Model
 from ..cache.cache import Cache
@@ -9,6 +10,15 @@ from ..constants import PAGE_SIZE
 from ..util import cuda_sync_active
 
 logger = logging.getLogger(__name__)
+
+# Speculative rounds with as few host round trips as possible:
+# - EXL3_SPEC_DEVICE_DRAFT=0: draft model loops (MTP) feed each drafted token back on the device
+#   (device-side embedding lookup, argmax and cache lengths) and copy the drafted ids to the host
+#   once per round, instead of reading back every drafted token
+# - EXL3_SPEC_BATCH_ACCEPT=0: greedy jobs sample every verified position in one launch and read
+#   them back with one synchronize for the whole batch, instead of one readback per position
+spec_device_draft = os.environ.get("EXL3_SPEC_DEVICE_DRAFT", "1") != "0"
+spec_batch_accept = os.environ.get("EXL3_SPEC_BATCH_ACCEPT", "1") != "0"
 from ..util.memory import malloc_trim
 from .pagetable import PageTable, is_content_hash
 from .cpu_cache import CPUPageCache
@@ -266,6 +276,13 @@ class Generator:
             draft_model.attach_to(model)
         self.dflash_draft = self.draft_model is not None and self.draft_model.caps.get("dflash_draft", False)
         self.mtp_draft = self.draft_model is not None and self.draft_model.caps.get("mtp_draft", False)
+        # The device-side MTP draft loop embeds drafted ids through the target's embedding; map a
+        # host-resident table now rather than inside the first request
+        if self.mtp_draft and spec_device_draft and not model.loaded_tp:
+            emb = model.modules[0]
+            lm_head = model.modules[model.logit_layer_idx]
+            if hasattr(emb, "prepare_device_lookup") and lm_head.device is not None:
+                emb.prepare_device_lookup(torch.device(lm_head.device))
 
         # Confidence-calibrated draft truncation (draft model + dynamic draft, any mode). For
         # DFlash the fixed-size drafted block is truncated before verification; for AR draft
@@ -776,6 +793,8 @@ class Generator:
         # below the confidence target, keeping the first low-confidence token as the label probe
         window = self.num_draft_tokens
         cal = self.draft_calibrator
+        if cal is None and spec_device_draft and not self.model.loaded_tp:
+            return self._mtp_draft_device(batch_ids, temp_hidden, block_index, cache_seqlens, batch_size, window)
         conf_cols = []
         reach = None
         for idx in range(window):
@@ -814,6 +833,43 @@ class Generator:
                 "window": window,
             }
 
+        return self.draft_ids_pinned[:, :window]
+
+
+    def _mtp_draft_device(self, batch_ids, temp_hidden, block_index, cache_seqlens, batch_size, window):
+        """
+        MTP draft loop with every drafted token kept on the device: each step's argmax feeds the
+        next step's embedding lookup (Embedding gathers host-resident rows from device ids), the
+        cache lengths advance in a device tensor, and the drafted ids come back to the host with
+        one copy and one synchronize after the last step. Same kernels and inputs as the host
+        loop, so the drafts are identical.
+        """
+        dev = temp_hidden.device
+        ids = batch_ids.to(dev, non_blocking = True)
+        seqlens = cache_seqlens.to(dev, non_blocking = True)
+        block_table = block_index.to(dev, non_blocking = True)
+        lm_head = self.model.modules[self.model.logit_layer_idx]
+        drafted = None
+        for idx in range(window):
+            params = {
+                "target_hidden": temp_hidden,
+                "attn_mode": "flash_attn",
+                "block_table": block_table,
+                "cache": self.draft_cache,
+                "cache_seqlens": seqlens,
+                "draft_step": idx,
+            }
+            batch_state = self.draft_model.forward(ids, params)
+            batch_state = lm_head.prepare_for_device(batch_state, params)
+            ids = self.draft_model.sample_from_state(batch_state, params)
+            if drafted is None:
+                drafted = torch.empty((batch_size, window), dtype = torch.long, device = ids.device)
+            drafted[:, idx:idx + 1].copy_(ids)
+            if idx + 1 < window:
+                seqlens += 1
+            temp_hidden = batch_state
+        self.draft_ids_pinned[:batch_size, :window].copy_(drafted, non_blocking = True)
+        torch.cuda.current_stream(drafted.device).synchronize()
         return self.draft_ids_pinned[:, :window]
 
 
@@ -945,6 +1001,54 @@ class Generator:
         # Trim to minimum length in batch
         draft_ids = torch.cat([d[:, :min_len] for d in draft_ids], dim = 0)
         return draft_ids
+
+
+    @staticmethod
+    def _positionwise_sample_valid(job) -> bool:
+        """
+        A job's next position samples exactly like one row of a batched positionwise launch: greedy
+        sampler, no forced token, no logit mask (filters, healing, blocked stop tokens, banned-string
+        retries) and no probabilities requested
+        """
+        return (
+            job.sampler.greedy_positionwise and
+            job.forced_ids is None and
+            job.device_logit_mask is None and
+            not job.return_probs and
+            not job.return_top_tokens and
+            len(job.sequences) == 1
+        )
+
+
+    def _sample_positions_batched(self, batch_logits: torch.Tensor, logit_mapping: list) -> dict | None:
+        """
+        Speculative verify, greedy fast path: sample every verified position of every eligible job
+        in one launch per job and read them all back with one synchronize, instead of one readback
+        per examined position. Returns {id(job): CPU (S,) long tensor} or None. The per-position
+        loop still makes every decision (acceptance, stop conditions, rewinds); it only takes the
+        precomputed sample while the job's sampling state matches the one used here.
+        """
+        launched = []
+        for job, a, b in zip(self.active_jobs, logit_mapping[:-1], logit_mapping[1:]):
+            if a == b or not self._positionwise_sample_valid(job):
+                continue
+            # rand_u32 is unused by a greedy sampler; passing one keeps it off the global RNG
+            samples = job.sampler.forward(
+                batch_logits[a:b, :, :],
+                None,
+                0,
+                self.tokenizer,
+                logit_mask = None,
+            )
+            launched.append((job, samples))
+        if not launched:
+            return None
+        num_pos = batch_logits.shape[1]
+        pinned = self._staging("accept_samples", len(launched), num_pos, torch.long)
+        for k, (job, samples) in enumerate(launched):
+            pinned[k].copy_(samples.view(-1), non_blocking = True)
+        torch.cuda.synchronize(batch_logits.device)
+        return {id(job): pinned[k] for k, (job, _) in enumerate(launched)}
 
 
     def _staging(self, name, rows: int, width: int | None = None, dtype = torch.int32):
@@ -1177,17 +1281,30 @@ class Generator:
         # position n gates position n+1, and constrained-decoding masks and sampling past IDs
         # must advance between positions.
         else:
+            pre_samples = None
+            if draft_tokens is not None and spec_batch_accept:
+                pre_samples = self._sample_positions_batched(batch_logits, logit_mapping)
+
             for idx, (job, a, b) in enumerate(zip(self.active_jobs, logit_mapping[:-1], logit_mapping[1:])):
                 if a == b: continue
                 job_logits = batch_logits[a:b, :, :]
                 accepted_length = 1
                 rejected = 0
+                job_samples = pre_samples.get(id(job)) if pre_samples else None
 
                 for i in range(batch_logits.shape[1]):
                     token_logits = job_logits[:, i:i + 1, :]
-                    next_token, next_k_tokens, next_k_probs, next_prob = job.receive_logits(
-                        token_logits,
-                    )
+                    if job_samples is not None and self._positionwise_sample_valid(job):
+                        # Batched greedy sample for this position: same token as receive_logits
+                        # would sample here (the mask state it was taken under still holds); the
+                        # job's RNG advances as it would for the per-position call
+                        job.rng.randint(0, (1 << 32) - 1)
+                        next_token = job_samples[i:i + 1].view(1, 1).clone()
+                        next_k_tokens = next_k_probs = next_prob = None
+                    else:
+                        next_token, next_k_tokens, next_k_probs, next_prob = job.receive_logits(
+                            token_logits,
+                        )
                     eos, sampled_token, rq = job.receive_sample(
                         token_logits,
                         next_token,
@@ -1345,13 +1462,20 @@ class Generator:
                 # Position K was drafted from the last target state already. Replace accepted
                 # speculative positions K+1..K+A-1 with the corresponding target-state inputs.
                 if accepted_length > 1:
+                    fix_ids = batch_ids[a_idx:b_idx, 1:accepted_length]
+                    fix_seqlens = p_cache_seqlens[a_idx:b_idx]
+                    if spec_device_draft and not self.model.loaded_tp:
+                        # Device-side ids and lengths (async uploads from the pinned staging),
+                        # so the draft's embedding lookup and cache lengths never block
+                        fix_ids = fix_ids.to(target_hidden.device, non_blocking = True)
+                        fix_seqlens = fix_seqlens.to(target_hidden.device, non_blocking = True)
                     self.draft_model.prefill(
-                        batch_ids[a_idx:b_idx, 1:accepted_length],
+                        fix_ids,
                         {
                             "attn_mode": "flash_attn",
                             "block_table": block_index[a_idx:b_idx],
                             "cache": self.draft_cache,
-                            "cache_seqlens": p_cache_seqlens[a_idx:b_idx] + 1,
+                            "cache_seqlens": fix_seqlens + 1,
                             "target_hidden": target_hidden[a_idx:b_idx, :accepted_length - 1, :],
                         },
                     )

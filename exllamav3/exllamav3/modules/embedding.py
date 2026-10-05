@@ -1,7 +1,9 @@
 from __future__ import annotations
 from typing_extensions import override
+import os
 import torch
 from torch import nn
+import torch.nn.functional as F
 from ..model.config import Config
 from ..util.tensor import to2
 from ..ext import exllamav3_ext as ext
@@ -21,6 +23,13 @@ Token embedding table. Three storage forms, all behind the same lookup:
 """
 
 DEDUP_MIN_TOKENS = 16
+
+# Token ids that already live on a CUDA device (speculative draft loops feed each drafted token
+# straight back in) look up a host-resident table through a mapped, zero-copy device alias of it
+# (the table is page-locked in place on first use, no copy): the rows are gathered by the device
+# over PCIe, so the host never waits for the ids. Bit-identical to the host lookup.
+# EXL3_EMBED_DEVICE_IDS=0 disables (device ids are then copied to the host first).
+embed_device_ids = os.environ.get("EXL3_EMBED_DEVICE_IDS", "1") != "0"
 
 class TableEmbedding:
     """Stands in for nn.Embedding when the table is a RowTable"""
@@ -94,6 +103,8 @@ class Embedding(Module):
         # False for tables whose weight is read directly (always a resident nn.Embedding)
         self.allow_table = allow_table
         self.compiled = None
+        self._mapped_views = {}     # device index -> zero-copy CUDA alias of the host table
+        self._mapped_src = None     # (ptr) of the host region registered for the aliases
 
         # A quantized table is decoded on the device, from ids that stay on the CPU
         quantized = allow_table and config is not None and config.stc.has_tensor(key + ".trellis")
@@ -132,6 +143,7 @@ class Embedding(Module):
 
     @override
     def unload(self):
+        self._release_mapped()
         if isinstance(self.embedding, TableEmbedding):
             self.embedding.table.close()
         self.device = None
@@ -139,7 +151,72 @@ class Embedding(Module):
 
     @override
     def prepare_for_device(self, x: torch.Tensor, params: dict) -> torch.Tensor:
-        return x if isinstance(self.embedding, TableEmbedding) else super().prepare_for_device(x, params)
+        if isinstance(self.embedding, TableEmbedding) or self._device_view(x) is not None:
+            return x
+        return super().prepare_for_device(x, params)
+
+    def _host_table(self) -> torch.Tensor | None:
+        # The host tensor a device alias can map: a resident nn.Embedding weight on the CPU, or a
+        # single-store RowTable held in RAM (a table streamed from disk has nothing to map)
+        e = self.embedding
+        if isinstance(e, TableEmbedding):
+            t = e.table
+            if t.stores is None or t.on_disk or len(t.stores) != 1:
+                return None
+            src = t.stores[0]
+        elif isinstance(e, nn.Embedding):
+            src = e.weight
+        else:
+            return None
+        return src if src.device.type == "cpu" and src.is_contiguous() else None
+
+    def _device_view(self, x: torch.Tensor) -> torch.Tensor | None:
+        """Zero-copy CUDA alias of the host-resident table for ids on x's device, or None when the
+        ids are on the host, the table lives on a device anyway, or no alias can be made."""
+        if not embed_device_ids or not x.is_cuda or self.embedding is None:
+            return None
+        idx = x.device.index if x.device.index is not None else torch.cuda.current_device()
+        view = self._mapped_views.get(idx)
+        if view is not None or idx in self._mapped_views:
+            return view
+        src = self._host_table()
+        if src is None:
+            self._mapped_views[idx] = None
+            return None
+        try:
+            from ..model.model_tp_cuda import cuda_host_register, \
+                CUDA_HOST_REGISTER_PORTABLE, CUDA_HOST_REGISTER_MAPPED
+            if not src.is_pinned():
+                cuda_host_register(src.data_ptr(), src.numel() * src.element_size(),
+                                   CUDA_HOST_REGISTER_PORTABLE | CUDA_HOST_REGISTER_MAPPED)
+                self._mapped_src = src.data_ptr()
+            view = ext.pinned_cuda_view(src, idx)
+        except Exception:
+            view = None
+        self._mapped_views[idx] = view
+        return view
+
+    def prepare_device_lookup(self, device: torch.device) -> bool:
+        """Set up the zero-copy alias for device-side lookups ahead of the first one (pinning a
+        multi-GB host table takes ~0.1 s). Returns whether device ids can be looked up."""
+        if not torch.device(device).type == "cuda":
+            return False
+        return self._device_view(torch.empty(0, dtype = torch.long, device = device)) is not None
+
+    def _release_mapped(self):
+        self._mapped_views = {}
+        if self._mapped_src is not None:
+            from ..model.model_tp_cuda import cuda_host_unregister
+            cuda_host_unregister(self._mapped_src)
+            self._mapped_src = None
+
+    def _device_lookup(self, x: torch.Tensor, view: torch.Tensor) -> torch.Tensor:
+        # Same rows and the same decode as the host path, gathered by the device
+        if isinstance(self.embedding, TableEmbedding):
+            rows = view.index_select(0, x.reshape(-1))
+            out = self.embedding.decode(rows, None, rows.shape[0])
+            return out.view(*x.shape, self.hidden_size)
+        return F.embedding(x, view)
 
     @override
     def get_tensors(self):
@@ -186,6 +263,10 @@ class Embedding(Module):
             params["input_ids"] = x
 
         indexed_emb = params.get("indexed_embeddings")
+        dev_view = self._device_view(x)
+        if x.is_cuda and (dev_view is None or indexed_emb) and self._host_table() is not None:
+            x = x.cpu()
+            dev_view = None
         input_ids = x
         out_dtype = out_dtype or self.out_dtype or x.dtype
 
@@ -249,7 +330,9 @@ class Embedding(Module):
 
         # No indexed embeddings, or none in current batch
         else:
-            if isinstance(self.embedding, TableEmbedding):
+            if dev_view is not None:
+                x = self._device_lookup(x, dev_view)
+            elif isinstance(self.embedding, TableEmbedding):
                 x = self.embedding.forward(x, bool(params.get("pinned_staging")))
             else:
                 x = self.embedding.forward(x)

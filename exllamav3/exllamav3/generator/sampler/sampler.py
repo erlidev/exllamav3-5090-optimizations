@@ -6,6 +6,9 @@ class Sampler:
     def __init__(self):
         self.reqs_past_ids = False
         self.reqs_torch_seed = False
+        # Deterministic argmax per position (no RNG, no past ids, no state between positions): a
+        # (1, S, vocab) batch of positions samples exactly like S single-position calls
+        self.greedy_positionwise = False
 
     @abstractmethod
     def forward(
