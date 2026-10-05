@@ -88,3 +88,47 @@ def describe() -> dict:
         "override": _enabled_override,
         "fp16_patterns": [p.pattern for p in _fp16_patterns],
     }
+
+
+# Layer-major multi-chunk prefill (model/prefill_group.py): while one module runs over a group of consecutive
+# chunks, each INT8 linear keeps its reconstructed (wq, sw) and reuses it for the group's later chunks instead of
+# rebuilding it from the trellis per chunk. The weights are a deterministic function of the trellis, so the GEMMs are
+# bit-identical. Bounded by a byte budget (linears past it rebuild per chunk as before); released when the scope ends.
+
+class WeightGroup:
+    __slots__ = ("entries", "nbytes", "budget")
+
+    def __init__(self, budget: int):
+        self.entries = {}
+        self.nbytes = 0
+        self.budget = budget
+
+    def get(self, linear):
+        return self.entries.get(id(linear))
+
+    def put(self, linear, wq: torch.Tensor, sw: torch.Tensor):
+        n = wq.numel() * wq.element_size() + sw.numel() * sw.element_size()
+        if self.nbytes + n <= self.budget:
+            self.entries[id(linear)] = (wq, sw)
+            self.nbytes += n
+
+
+weight_group: WeightGroup | None = None
+
+
+class weight_group_scope:
+    """`with weight_group_scope(budget_bytes):` reuse reconstructed INT8 weights inside the block (budget 0 = off)"""
+
+    def __init__(self, budget: int):
+        self.budget = budget
+
+    def __enter__(self):
+        global weight_group
+        self.prev = weight_group
+        weight_group = WeightGroup(self.budget) if self.budget > 0 else None
+        return weight_group
+
+    def __exit__(self, *exc):
+        global weight_group
+        weight_group = self.prev
+        return False

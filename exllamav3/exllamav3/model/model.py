@@ -389,6 +389,31 @@ class Model(Model_TPMixin, Model_LSMixin):
             return y
 
 
+    def prefill_group_size(self, busy: bool = False) -> int:
+        """
+        Chunks per layer-major prefill group for this model (model/prefill_group.py; 1 = per-chunk prefill).
+        busy: the caller has other sequences decoding (generator), which a longer group would delay.
+        """
+        from .prefill_group import group_size
+        return group_size(self, busy)
+
+
+    @torch.inference_mode
+    def prefill_group(self, chunks: list[tuple[torch.Tensor, dict]], forward: bool = False) -> list:
+        """
+        Layer-major prefill of consecutive chunks [(input_ids, params), ...]: each module runs over all chunks before
+        the next one, so per-chunk weight rebuilds happen once per group. Bit-identical to calling prefill() (or
+        forward(), with forward = True) per chunk in order. Use prefill_group_size() to size the groups; module types
+        it does not cover are rejected here.
+        """
+        from .prefill_group import run, eligible
+        if len(chunks) == 1:
+            ids, p = chunks[0]
+            return [self.forward(ids, p) if forward else self.prefill(ids, p)]
+        assert eligible(self), "layer-major prefill is not supported for this model's module types"
+        return run(self, chunks, forward)
+
+
     @torch.inference_mode
     def lm_head_argmax(self, state: torch.Tensor, params: dict) -> torch.Tensor:
         """
@@ -454,6 +479,7 @@ class Model(Model_TPMixin, Model_LSMixin):
     def unload(self):
         if "fwd_graphs" in self.__dict__:
             self.fwd_graphs.reset()
+        self.__dict__.pop("_prefill_group_ok", None)
         for module in self.modules:
             module.unload()
         # The loader's open slab blocks must not outlive the tensors sliced from them

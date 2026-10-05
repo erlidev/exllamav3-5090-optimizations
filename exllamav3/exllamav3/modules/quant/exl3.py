@@ -273,9 +273,16 @@ class LinearEXL3:
         # scale rows padded to whole 128-row tiles (fragment-ordered block-scale layout, see igemm_layout.cuh)
         sa = torch.empty((k // 128, (rows + 127) // 128 * 128), dtype = torch.float, device = dev)
         ext.int8_quant_act(x2, self.suh, xq, sa)
+        # Layer-major multi-chunk prefill: reuse this group's reconstruct (exl3_int8.weight_group_scope)
+        wg = exl3_int8.weight_group
+        w = wg.get(self) if wg is not None else None
+        if w is not None:
+            return xq, sa, *w
         wq = torch.empty((n, k), dtype = torch.int8, device = dev)
         sw = torch.empty((k // 128, n), dtype = torch.float, device = dev)
         ext.reconstruct_int8h(wq, sw, self.trellis, self.svh, self.K, self.mcg, self.mul1, 0)
+        if wg is not None:
+            wg.put(self, wq, sw)
         return xq, sa, wq, sw
 
 
