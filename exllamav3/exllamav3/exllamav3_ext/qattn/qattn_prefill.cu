@@ -642,7 +642,8 @@ static void* pf_ptr() { return (void*) qattn_prefill_kernel<HD, BM, BN, NST, QHI
 template <int HD, int BM, int BN, int NST, bool QHILO, bool PV16>
 static int pf_smem() { return PfGeom<HD, BM, BN, NST, QHILO>::SMEM; }
 
-// mode bits: 1 = single int8 q (else hi/lo), 2 = f16-accumulate PV (numerics experiments)
+// mode bits: 1 = single int8 q (else hi/lo), 2 = f16-accumulate PV (numerics experiments);
+// 4 = the v2 kernel (qattn_prefill_v2.cu, bit-identical results) where it has an instance
 static void pf_select(int hd, int mode, void** kp, int* smem)
 {
     #define PF_CASE(HD_, M_, Q_, P_) if (hd == HD_ && mode == M_) { *kp = pf_ptr<HD_, 64, 32, 3, Q_, P_>(); *smem = pf_smem<HD_, 64, 32, 3, Q_, P_>(); return; }
@@ -711,9 +712,14 @@ void qattn_prefill
         TORCH_CHECK(part_ml.value().numel() >= (int64_t) splits * bsz * q_len * n_q * 2, "qattn_prefill: part_ml too small");
     }
 
-    void* kp;
-    int smem;
-    pf_select(hd, mode, &kp, &smem);
+    void* kp = nullptr;
+    int smem = 0;
+    int threads = 128;
+    if (!((mode & 4) && (mode & 3) == 0 && qattn_prefill2_select(hd, &kp, &smem, &threads)))
+    {
+        threads = 128;
+        pf_select(hd, mode & 3, &kp, &smem);
+    }
     TORCH_CHECK(kp, "qattn_prefill: no kernel instance");
     cuda_check(cudaFuncSetAttribute(kp, cudaFuncAttributeMaxDynamicSharedMemorySize, smem));
 
@@ -736,7 +742,7 @@ void qattn_prefill
         &pages_per_seq, &q_len, &n_q, &n_kv, &splits, &scale_log2
     };
     dim3 grid((q_len + 63) / 64, n_q, bsz * splits);
-    cuda_check(cudaLaunchKernel(kp, grid, dim3(128), args, smem, stream));
+    cuda_check(cudaLaunchKernel(kp, grid, dim3(threads), args, smem, stream));
 
     if (splits > 1)
     {

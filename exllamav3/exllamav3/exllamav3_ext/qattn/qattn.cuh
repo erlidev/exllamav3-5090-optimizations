@@ -29,6 +29,9 @@ void qattn_decode_gr
     Graph* graph
 );
 
+// v2 prefill kernel (qattn_prefill_v2.cu): kernel, dynamic smem and block size for head_dim hd, or false
+bool qattn_prefill2_select(int hd, void** kp, int* smem, int* threads);
+
 }  // namespace qattn
 
 bool qattn_decode_supported(int head_dim, int n_q, int n_kv, int q_len);

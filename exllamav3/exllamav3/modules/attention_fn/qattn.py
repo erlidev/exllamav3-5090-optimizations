@@ -12,6 +12,10 @@ Attention kernels that read the 8-bit quantized paged cache directly (exllamav3_
 Enabled by default on compute capability 12.x (measured on the RTX 5090); other devices keep the
 Triton kernels. EXL3_QATTN_DECODE=0 / EXL3_QATTN_PREFILL=0 disable the decode / prefill kernels,
 =1 enables them on any sm_80+ device.
+
+The prefill path uses the v2 kernel (qattn_prefill_v2.cu: 8 warps per 64 rows, V dequantized once
+per tile into shared memory; bit-identical results) for head_dim 256 by default on 12.x;
+EXL3_QATTN_PF_V2=0 keeps the v1 kernel, =1 enables v2 wherever the qattn prefill runs.
 """
 
 import os
@@ -22,6 +26,7 @@ from ...util.tensor import g_tensor_cache
 
 _env_decode = os.environ.get("EXL3_QATTN_DECODE", "")
 _env_prefill = os.environ.get("EXL3_QATTN_PREFILL", "")
+_env_pf_v2 = os.environ.get("EXL3_QATTN_PF_V2", "")
 # Numerics experiments only: 1 = single int8 q instead of hi/lo, 2 = f16-accumulate PV, 3 = both
 _pf_mode = int(os.environ.get("EXL3_QATTN_PF_MODE", "0") or "0")
 # Bound on the split-KV partial buffers of one prefill call (fp32 partial o for every split)
@@ -53,6 +58,10 @@ def decode_enabled(device) -> bool:
 
 def prefill_enabled(device) -> bool:
     return _enabled(_env_prefill, device)
+
+
+def prefill_v2_enabled(device) -> bool:
+    return _enabled(_env_pf_v2, device)
 
 
 def decode_eligible(
@@ -160,5 +169,6 @@ def qattn_prefill(
     if splits > 1:
         po = g_tensor_cache.get_bucketed(q.device, splits * bsz * q_len * n_q * hd, torch.float, "qattn_pf_po")
         pml = g_tensor_cache.get_bucketed(q.device, splits * bsz * q_len * n_q * 2, torch.float, "qattn_pf_ml")
-    ext.qattn_prefill(q, qk, qv, sk, sv, block_table, cache_seqlens, out, float(sm_scale), splits, _pf_mode, po, pml)
+    mode = _pf_mode | (4 if _pf_mode == 0 and prefill_v2_enabled(q.device) else 0)
+    ext.qattn_prefill(q, qk, qv, sk, sv, block_table, cache_seqlens, out, float(sm_scale), splits, mode, po, pml)
     return out
