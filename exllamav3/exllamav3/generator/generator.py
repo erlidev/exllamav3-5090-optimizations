@@ -294,6 +294,15 @@ class Generator:
         if self.dynamic_draft and self.draft_model is not None:
             self.draft_calibrator = DraftConfidenceCalibrator(draft_confidence)
 
+        # Layer-major multi-chunk prefill (model/prefill_group.py): a job's prefill step runs up to this many
+        # consecutive chunks layer-major (one INT8 weight rebuild per group instead of per chunk), bit-identical to
+        # one chunk per step. The busy value applies while other jobs are decoding, whose next token waits for the
+        # whole group. DFlash drafting keeps one chunk per step
+        group_ok = hasattr(model, "prefill_group_size") and not self.dflash_draft
+        self.prefill_group_idle = model.prefill_group_size(False) if group_ok else 1
+        self.prefill_group_busy = model.prefill_group_size(True) if group_ok else 1
+        self.prefill_group = 1
+
 
     def num_remaining_jobs(self):
         return len(self.pending_jobs) + len(self.active_jobs)
@@ -556,6 +565,8 @@ class Generator:
         self.iterate_start_jobs(results)
 
         # Perform one round of prefill
+        self.prefill_group = self.prefill_group_busy \
+            if any(job.is_prefill_done() for job in self.active_jobs) else self.prefill_group_idle
         for job in list(self.active_jobs):
             try:
                 job.prefill(results)

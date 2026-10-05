@@ -1532,89 +1532,108 @@ class Job:
                 }
                 if self.generator.draft_model:
                     params.update(self.generator.draft_model.draft_verifier_params)
+
+                # Layer-major multi-chunk prefill: the following chunks of this sequence join the step (same chunk
+                # boundaries as successive steps) and run as one group, bit-identical to one chunk per step
+                chunks = [(prefill_ids, params, prefill_start, prefill_end, p0, p1, recurrent_last_page)]
+                group = getattr(self.generator, "prefill_group", 1)
+                if group > 1 and not self.embeddings and self.alt_rope_freqs is None and not recurrent_last_page:
+                    chunks += self.prefill_group_chunks(seq, prefill_end, group - 1)
+
                 if self.generator.mtp_draft:
                     # MTP needs the target's post-final-norm state for every prompt token.
                     # Normal prefill stops at the last cache-writing layer, before final norm.
-                    params["last_tokens_only"] = 1
-                    self.generator.model.forward(input_ids = prefill_ids, params = params)
+                    for c in chunks:
+                        c[1]["last_tokens_only"] = 1
+                    if len(chunks) == 1:
+                        self.generator.model.forward(input_ids = prefill_ids, params = params)
+                    else:
+                        self.generator.model.prefill_group([(c[0], c[1]) for c in chunks], forward = True)
                 else:
-                    self.generator.model.prefill(input_ids = prefill_ids, params = params)
-
-                if self.generator.dflash_draft:
-                    self.generator.draft_model.update_kv_from_target(
-                        target_hidden = params.get("export_states"),
-                        cache = self.generator.draft_cache,
-                        params = {
-                            "block_table": seq.block_index_tensor,
-                            "cache_seqlens": params["cache_seqlens"],
-                        }
-                    )
-                elif self.generator.draft_model:
-                    if self.generator.mtp_draft:
-                        target_hidden = params.get("export_states")[-1]
-                        carry_hidden = seq.mtp_carry_hidden
-                        if carry_hidden is None:
-                            carry_hidden = torch.zeros_like(target_hidden[:, :1, :])
-                        shifted_hidden = torch.cat((carry_hidden, target_hidden[:, :-1, :]), dim = 1)
-                        seq.mtp_carry_hidden = target_hidden[:, -1:, :].clone()
-                        self.mtp_last_hidden = seq.mtp_carry_hidden
+                    if len(chunks) == 1:
+                        self.generator.model.prefill(input_ids = prefill_ids, params = params)
                     else:
-                        shifted_hidden = None
-                    self.generator.draft_model.prefill(
-                        input_ids = prefill_ids,
-                        params = {
-                            "target_hidden": shifted_hidden,
-                            "attn_mode": "flash_attn",
-                            "block_table": seq.block_index_tensor,
-                            "cache": self.generator.draft_cache,
-                            "cache_seqlens": torch.tensor([prefill_start], dtype = torch.int32),
-                            "indexed_embeddings": self.embeddings if self.generator.mtp_draft else None,
-                        }
-                    )
+                        self.generator.model.prefill_group([(c[0], c[1]) for c in chunks])
 
-                # Atomic MM prefill may have extended the forward pass past prefill_end, advancing any
-                # recurrent state beyond the chunk boundary. The extension is processed again by the
-                # next chunk, so rewind to keep the state position in sync with kv_position. Re-fed
-                # tokens map to the same state slots with the same values, leaving state content intact.
-                if self.recurrent_state is not None and self.recurrent_state.position > prefill_end:
-                    self.recurrent_state.rewind(self.recurrent_state.position - prefill_end)
+                for prefill_ids, params, prefill_start, prefill_end, p0, p1, recurrent_last_page in chunks:
+                    last_chunk = prefill_end == chunks[-1][3]
+                    if self.generator.dflash_draft:
+                        self.generator.draft_model.update_kv_from_target(
+                            target_hidden = params.get("export_states"),
+                            cache = self.generator.draft_cache,
+                            params = {
+                                "block_table": seq.block_index_tensor,
+                                "cache_seqlens": params["cache_seqlens"],
+                            }
+                        )
+                    elif self.generator.draft_model:
+                        if self.generator.mtp_draft:
+                            target_hidden = params.get("export_states")[-1]
+                            carry_hidden = seq.mtp_carry_hidden
+                            if carry_hidden is None:
+                                carry_hidden = torch.zeros_like(target_hidden[:, :1, :])
+                            shifted_hidden = torch.cat((carry_hidden, target_hidden[:, :-1, :]), dim = 1)
+                            seq.mtp_carry_hidden = target_hidden[:, -1:, :].clone()
+                            self.mtp_last_hidden = seq.mtp_carry_hidden
+                        else:
+                            shifted_hidden = None
+                        self.generator.draft_model.prefill(
+                            input_ids = prefill_ids,
+                            params = {
+                                "target_hidden": shifted_hidden,
+                                "attn_mode": "flash_attn",
+                                "block_table": seq.block_index_tensor,
+                                "cache": self.generator.draft_cache,
+                                "cache_seqlens": torch.tensor([prefill_start], dtype = torch.int32),
+                                "indexed_embeddings": self.embeddings if self.generator.mtp_draft else None,
+                            }
+                        )
 
-                seq.kv_position = prefill_end
+                    # Atomic MM prefill may have extended the forward pass past prefill_end, advancing any
+                    # recurrent state beyond the chunk boundary. The extension is processed again by the
+                    # next chunk, so rewind to keep the state position in sync with kv_position. Re-fed
+                    # tokens map to the same state slots with the same values, leaving state content intact.
+                    # (A layer-major group never holds such a chunk; its earlier chunks end before the state.)
+                    if last_chunk and self.recurrent_state is not None and \
+                            self.recurrent_state.position > prefill_end:
+                        self.recurrent_state.rewind(self.recurrent_state.position - prefill_end)
 
-                p2 = min(p1 + 1, len(seq.allocated_pages))
-                for local_idx in range(p0, p2):
-                    page = seq.allocated_pages[local_idx]
-                    page.kv_position = min(max(prefill_end - local_idx * PAGE_SIZE, 0), PAGE_SIZE)
-                    if local_idx == 0:
-                        page.prev_hash = None
-                    else:
-                        page.prev_hash = seq.allocated_pages[local_idx - 1].phash
-                    pf_a = max(local_idx * PAGE_SIZE, prefill_start)
-                    pf_b = min(local_idx * PAGE_SIZE + PAGE_SIZE, prefill_end)
-                    pfp_a = pf_a - local_idx * PAGE_SIZE
-                    pfp_b = pf_b - local_idx * PAGE_SIZE
-                    # The loop runs one page past the chunk; with a chunk ending mid-page
-                    # (exact multimodal chunking) that page starts after prefill_end
-                    if pfp_b > pfp_a:
-                        page.sequence[:, pfp_a:pfp_b].copy_(seq.sequence_ids.torch_slice(pf_a, pf_b))
-                    page.can_revert = False
+                    seq.kv_position = prefill_end
 
-                # A full prompt page that prefill (re)built rather than reusing by hash (the page MTP leaves
-                # out of the cached prefix so one real token runs) was allocated under a random hash; give
-                # it its content hash now, or every page completed after it chains off the random one and
-                # no later checkpoint is findable by a requeued job
-                for local_idx in range(p0, p2):
-                    page = seq.allocated_pages[local_idx]
-                    if page.kv_position == PAGE_SIZE and local_idx < len(seq.page_hashes) \
-                            and page.phash != seq.page_hashes[local_idx]:
-                        self.hash_completed_page(seq, local_idx)
+                    p2 = min(p1 + 1, len(seq.allocated_pages))
+                    for local_idx in range(p0, p2):
+                        page = seq.allocated_pages[local_idx]
+                        page.kv_position = min(max(prefill_end - local_idx * PAGE_SIZE, 0), PAGE_SIZE)
+                        if local_idx == 0:
+                            page.prev_hash = None
+                        else:
+                            page.prev_hash = seq.allocated_pages[local_idx - 1].phash
+                        pf_a = max(local_idx * PAGE_SIZE, prefill_start)
+                        pf_b = min(local_idx * PAGE_SIZE + PAGE_SIZE, prefill_end)
+                        pfp_a = pf_a - local_idx * PAGE_SIZE
+                        pfp_b = pf_b - local_idx * PAGE_SIZE
+                        # The loop runs one page past the chunk; with a chunk ending mid-page
+                        # (exact multimodal chunking) that page starts after prefill_end
+                        if pfp_b > pfp_a:
+                            page.sequence[:, pfp_a:pfp_b].copy_(seq.sequence_ids.torch_slice(pf_a, pf_b))
+                        page.can_revert = False
 
-                progress += prefill_end - prefill_start
-                if self.sequences[0].kv_position >= len(seq.sequence_ids) - 1:
-                    seq.prefill_complete = True
+                    # A full prompt page that prefill (re)built rather than reusing by hash (the page MTP leaves
+                    # out of the cached prefix so one real token runs) was allocated under a random hash; give
+                    # it its content hash now, or every page completed after it chains off the random one and
+                    # no later checkpoint is findable by a requeued job
+                    for local_idx in range(p0, p2):
+                        page = seq.allocated_pages[local_idx]
+                        if page.kv_position == PAGE_SIZE and local_idx < len(seq.page_hashes) \
+                                and page.phash != seq.page_hashes[local_idx]:
+                            self.hash_completed_page(seq, local_idx)
 
-                if recurrent_last_page:
-                    self.maybe_stash_recurrent(self.generator.recurrent_cache, PAGE_SIZE)
+                    progress += prefill_end - prefill_start
+                    if self.sequences[0].kv_position >= len(seq.sequence_ids) - 1:
+                        seq.prefill_complete = True
+
+                    if recurrent_last_page:
+                        self.maybe_stash_recurrent(self.generator.recurrent_cache, PAGE_SIZE)
 
 
         if progress:
@@ -1629,6 +1648,68 @@ class Job:
             if self.identifier is not None:
                 r.update({"identifier": self.identifier})
             results.append(r)
+
+
+    def prefill_group_chunks(self, seq, pos: int, n: int) -> list:
+        """
+        Up to n prefill chunks following position pos (the end of the step's first chunk), for a layer-major group
+        (model/prefill_group.py). Each chunk is exactly the one a later prefill() step would plan from there, given
+        the first chunk's bookkeeping. The group stops early wherever that planning would do more than cut the next
+        max_chunk_size tokens at a page boundary (cached pages to skip or cut at, a partial-page match, a recurrent
+        checkpoint due at the previous chunk's end); the following steps then take over as usual. A chunk that ends at
+        the last page boundary of a recurrent prompt (stashed right after it) ends the group.
+        Returns [(ids, params, start, end, p0, p1, recurrent_last_page)].
+        """
+        chunks = []
+        recurrent = self.generator.recurrent_cache is not None
+        seqlen = len(seq.sequence_ids) - 1
+        for _ in range(n):
+            if pos >= seqlen:
+                break
+            # The recurrent checkpoint after this step needs the whole model's state at pos
+            if recurrent and self.is_checkpoint_boundary(position = pos):
+                break
+            start = pos
+            end = min((start + self.generator.max_chunk_size) // PAGE_SIZE * PAGE_SIZE, seqlen)
+            if end <= start:
+                break
+            p0, p1 = start // PAGE_SIZE, end // PAGE_SIZE
+            # Complete (cached) pages in range: prefill() would skip or cut at them
+            if any(seq.allocated_pages[i].kv_position == PAGE_SIZE
+                   for i in range(p0, min((end + PAGE_SIZE - 1) // PAGE_SIZE, len(seq.allocated_pages)))):
+                break
+            # Partial-page reuse candidates (non-recurrent models): prefill() would copy K/V from another page
+            if not recurrent and p0 > 0:
+                prev = seq.allocated_pages[p0 - 1]
+                prev_hashes = {prev.phash}
+                if p0 - 1 < len(seq.page_hashes):
+                    prev_hashes.add(seq.page_hashes[p0 - 1])
+                own = seq.allocated_pages[p0]
+                if any(page.prev_hash in prev_hashes and page is not own for page in self.pagetable.all_pages):
+                    break
+            last_page = False
+            if recurrent:
+                last_page_b = seqlen // PAGE_SIZE * PAGE_SIZE
+                if start < last_page_b <= end:
+                    end = last_page_b
+                    last_page = True
+            params = {
+                "attn_mode": "flash_attn",
+                "block_table": seq.block_index_tensor,
+                "cache": self.generator.cache,
+                "cache_seqlens": torch.tensor([start], dtype = torch.int32),
+                "recurrent_states": [self.recurrent_state] if self.recurrent_state is not None else None,
+                "indexed_embeddings": self.embeddings,
+                "inv_freq": self.alt_rope_freqs,
+                "mm_span_prefix": 0,
+            }
+            if self.generator.draft_model:
+                params.update(self.generator.draft_model.draft_verifier_params)
+            chunks.append((seq.sequence_ids.torch_slice(start, end), params, start, end, p0, p1, last_page))
+            pos = end
+            if last_page:
+                break
+        return chunks
 
 
     def allocate_pages(self):
@@ -1711,7 +1792,7 @@ class Job:
                 f.is_active = f.trigger_token is None and not self.filters_suspended
 
 
-    def is_checkpoint_boundary(self, override_interval = None):
+    def is_checkpoint_boundary(self, override_interval = None, position: int | None = None):
         """
         Return whether the current sequence position should stash a recurrent checkpoint.
 
@@ -1722,7 +1803,7 @@ class Job:
         """
         seq = self.sequences[0]
         prompt_len = len(seq.sequence_ids) - 1
-        seq_pos = seq.kv_position
+        seq_pos = seq.kv_position if position is None else position
         if override_interval:
             return seq_pos % override_interval == 0
         elif seq_pos >= prompt_len - self.generator.max_chunk_size * 2:
