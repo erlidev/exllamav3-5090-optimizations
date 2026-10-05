@@ -509,3 +509,33 @@ noise), verdict (kept / reverted / neutral), commit.
 - Quick suite vs baseline_v154 (`results/20261005T183147Z_r17-group.json`): prefill 8k +5.4%, 32k +6.3% (suite pass
   timed at marks: the 8k mark sees groups 1+3), decode / S=5 / MTP neutral (±0.1%), MTP outputs identical.
 - Verdict: kept, default G = 4 / busy 1. GPU idle (0%, 34–50 C) before every batch; container exl3opt-drafts.
+
+## 2026-10-05 — Prefill attention v2 on the 8-bit cache (HANDOFF items 5 + 7) — see 18
+- Profile (v1): qattn prefill kernel = 52.8% of GPU kernel time in a 128k prefill, 18.5% at 32k (nsys, G = 4);
+  128 threads, 255 regs (+44 B spills), 86 KB smem -> 1 CTA/SM = 1 warp per scheduler; 171-174 TFLOPS; ncu blocked
+  (ERR_NVGPUCTRPERM, RmProfilingAdminOnly 1). nvidia-smi during the kernel: 470-490 W, reason 0x4 (SW power cap),
+  2.6-2.8 GHz -> power-capped. NVML refreshes clock/power only every 500 ms.
+- Hypothesis (08 §5 #1): 8 warps per 64 rows (2 per scheduler) + V dequantized once per tile into smem removes the 4x
+  per-warp V conversion; estimate kernel -15-25%, prefill +4-8% at 128k.
+- Built `qattn_prefill_v2.cu` (hd 256): warp pairs split QK keys / PV output groups (acc 128 -> 64 regs), row max / pair
+  sums / P exchanged through smem with v1's summation order rebuilt -> bit-identical; V tile fp16 in swizzled smem
+  (ldmatrix.trans); q fragments in registers; per-warp fp32 K scales; rescale skipped when alpha == 1 (exact).
+  Mode bit 4 in ext.qattn_prefill; `EXL3_QATTN_PF_V2` (default on sm_12x, 0 = v1), `EXL3_QATTN_PF2_CFG` (experiments).
+- Variants (microbench v1 -> v2): first version (3 stages, q in regs) +2.5/+2.5/+5.0% at 8k/32k/128k; q in smem with
+  2 stages -9/-11/-8% (smem traffic); 4 stages = 3 stages (noise); + fp32 K scales + lazy rescale: +3.7/+5.8/+6.9%
+  (2k +7.4%). Dropped: q corr terms in registers (neutral/-1%); forced 1-4 splits (identical: not wave-bound).
+  Bit-identical to v1 at 1-4 splits in every configuration.
+- Prefill ABAB (3 rounds, --separate; r18_pfv2_ab.jsonl): v2 vs v1 -0.1 / +0.5 / +1.4 / **+3.4%** at 2k/8k/32k/128k
+  (6,631 / 6,881 / 5,789 / 3,521 tok/s); Triton vs v1 -0.1 / -0.5 / -1.6 / -4.6%. Below the +4-8% estimate: the kernel
+  gain is ~7% at the cap, x 53% share, minus the power give-back below.
+- Power/clock (bench/clock_probe.py, in-stream clock64/%globaltimer probes; r18_clock_probe.jsonl), 32k: GEMM segments
+  4,215 ms @ 2,529 MHz (Triton) vs 4,298 @ 2,459 (v1) / 4,308 @ 2,451 (v2); the clock gap is the same 0-2 / 2-20 /
+  20-100 ms after attention; clock falls during qattn (2,757 -> 2,624 MHz; Triton 2,773 -> 2,730). Under nsys the
+  kernels right after attention take identical time (o_proj IGEMM 286.9 / 287.1 / 286.6 us). 8k: no difference.
+  => not a transient: the cap's long averaging window lowers the whole layer's clock when the faster attention spends
+  more of the budget. No exact software mitigation beyond fewer joules per attention FLOP; raising the power limit is
+  the lever (HANDOFF 9).
+- Item 7 (r18_item7_short_ab.jsonl, 4 rounds): Triton vs qattn v2 -0.2% [-0.5, -0.1] at 2k, -0.8% at 8k -> qattn
+  neutral-or-better everywhere, no crossover, no gating needed.
+- correctness --strict PASS bit-exact; quick suite decode/verify/MTP within +-0.2%, MTP outputs identical.
+- Verdict: kept, default on. GPU idle (0%, 36-42 C) before each batch; container exl3opt-drafts.

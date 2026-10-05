@@ -224,6 +224,13 @@ setting (`env.prefill_int8`: on/off on device 0, FP16 keep-list); `prefill_ab` l
 - Toggles: `EXL3_QATTN_DECODE=0`, `EXL3_QATTN_PREFILL=0` (back to Triton); experiments: `EXL3_QATTN_DEC_CFG=kg,t,nst`,
   `EXL3_QATTN_DEC_CTAS`, `EXL3_QATTN_DEC_MINKEYS`, `EXL3_QATTN_PF_SPLITS`, `EXL3_QATTN_PF_MODE` (1 int8 q, 2 f16-acc PV).
 - The correctness reference was regenerated with the qattn prefill path (old one in `results/reference/pre08/`).
+- `--pf-variants` (18): calls the v1 and v2 prefill kernels directly (ext mode 0 / 4), checks `torch.equal` of their
+  outputs at 1–4 key splits and times both at the module's split count. Toggles: `EXL3_QATTN_PF_V2=0` (v1),
+  `EXL3_QATTN_PF2_CFG` (v2 stage/q-placement experiments).
+- `python -m bench.clock_probe --length 32768 [--cycles 8192] [--dump F]` (18): one separate-length prefill with
+  in-stream probe kernels (clock64 over %globaltimer = SM clock at that point) before/after every prefill attention call
+  and before every Linear forward; prints segment GPU times and SM MHz per segment kind (`CLOCKPROBE {...}`), plus NVML
+  power (only refreshed every ~500 ms by the driver, so not usable per kernel). Alternate env settings across processes.
 
 ## Speculative decoding: `bench spec` (11-dflash2-phaseA)
 `python -m bench spec --draft none|mtp|<draft dir> [--ndt 4,5,7,dyn7] [--ref results/spec/<plain>.json]` measures one

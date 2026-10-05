@@ -27,9 +27,9 @@ within 0.5%.
 | Metric | Upstream v1.5.4 | Now | ninfer NVFP4 |
 |---|---|---|---|
 | Prefill 2k | 3,817 | **6,661** (+75%) | 12,524 |
-| Prefill 8k | 3,664 | **6,860** (+87%) ‡ | 11,599 |
-| Prefill 32k | 3,277 | **5,718** (+74%) ‡ | 9,713 |
-| Prefill 128k | 2,311 | **3,408** (+47%) ‡ | 5,865 |
+| Prefill 8k | 3,664 | **6,881** (+88%) § | 11,599 |
+| Prefill 32k | 3,277 | **5,789** (+77%) § | 9,713 |
+| Prefill 128k | 2,311 | **3,521** (+52%) § | 5,865 |
 | Decode bs1, ctx 0 | 71.7 | **78.6** (+9.5%) | 79.3 (short) |
 | Decode bs1, 32k | 67.2 | **74.3** (+10.6%) | 75.2 |
 | Decode bs1, 128k | 57.2 | **64.9** (+13.5%) | — |
@@ -44,6 +44,10 @@ within 0.5%.
 ‡ After 17 (layer-major prefill, G = 4; 2026-10-05): `results/prefill_ab/r17_group_ab.jsonl`, each length a separate
 prefill (`prefill_ab --separate`), +8.1% / +6.9% / +4.3% paired vs G = 1 (whose medians there, 6,341 / 5,341 / 3,267,
 match the baseline row within 0.3%). Generator TTFT at 16.5k / 40k prompts: 2.87 → 2.72 s / 8.02 → 7.64 s.
+
+§ After 18 (prefill attention v2, 2026-10-05): `results/prefill_ab/r18_pfv2_ab.jsonl`, ABAB v1 / v2 / Triton, each length
+separate, 3 rounds: v2 vs v1 −0.1 / +0.5 / +1.4 / +3.4% at 2k / 8k / 32k / 128k (v1 medians 6,628 / 6,849 / 5,708 / 3,404
+reproduce the ‡ row within 0.5%). Bit-identical outputs.
 
 Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the fastest draft length at short context
 (+0.4%), MTP4 wins at 32k. The old table's "upstream" column was v1.5.3 measured with the legacy `batch_shape` decode
@@ -75,6 +79,10 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
   +0.45 GiB peak. Module-type allowlist (attention, GDN, dense MLP), else G = 1. The generator groups a job's prefill
   only while no other job is decoding (`EXL3_PREFILL_GROUP_BUSY`, default 1). Disable: `EXL3_PREFILL_GROUP=1`.
 - **Attention on the 8-bit KV cache, 08:** direct-read decode/verify kernels and a prefill kernel. Disable: `EXL3_QATTN_DECODE=0` and `EXL3_QATTN_PREFILL=0`. The correctness reference was regenerated for this; the old one is in `results/reference/pre08/`.
+- **Prefill attention v2, 18:** `qattn_prefill_v2.cu` (head_dim 256): 8 warps per 64 rows (warp pairs split QK keys /
+  PV output groups), V dequantized once per tile into fp16 smem (`ldmatrix.trans`), q fragments in registers, exact
+  cross-warp softmax. **Bit-identical** to the v1 kernel at every split count; kernel −4…−7%; prefill +3.4% at 128k,
+  +1.4% at 32k. Disable: `EXL3_QATTN_PF_V2=0` (v1; `EXL3_QATTN_PREFILL=0` = Triton as before).
 
 **Rejected:**
 - FP8 activations: KL ≈ 0.05.
@@ -107,12 +115,21 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
    (`EXL3_PREFILL_GROUP_BUSY=1`; =4 would raise their step gap 0.4 → 1.26 s during a 32k prefill for −7.5% TTFT).
    Follow-ups (small): group across the near-end recurrent checkpoints (moves checkpoints, ~+2% TTFT), MTP draft prefill.
 4. ~~**Remove the weight-cache code**~~ **Done 2026-10-05** (`EXL3_PREFILL_INT8_WCACHE_GB`, affc9d9 reverted; `exl3.py` / `exl3_int8.py` back to their pre-cache state, `--strict` bit-exact).
-5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
+5. ~~**Faster prefill attention kernel.**~~ **Done 2026-10-05** (`docs/research/18-prefill-attention-v2.md`): v2 kernel,
+   bit-identical, +3.4% prefill 128k / +1.4% 32k (below the +4–8% estimate: power cap). Profile: v1 was 53% of a 128k
+   prefill, 1 warp per scheduler, power-capped (0x4, 470–490 W). GEMM slowdown: **not** a transient after attention
+   (under nsys the next GEMMs take identical time); the cap's averaging lowers the SM clock for the whole layer by ~3%
+   (2,529 → 2,451 MHz at 32k, in-stream probes `bench/clock_probe.py`) when the faster attention kernel spends more of
+   the 475 W budget. No exact software fix; less energy per attention FLOP (single-int8 q, needs a KL study) or a
+   higher power limit (item 9). Follow-up: hd 128 in v2.
 6. ~~**Decode graph-boundary idle.**~~ **Done 2026-10-05** with the model-level forward graph (16 §4): plain decode step
    13.20 → 12.79 ms. Since 2026-10-05 `bench run` / `fwd_ab` measure forward-level decode through the Generator's paged
    path, so they see the graph too (`EXL3OPT_DECODE_PATH=legacy` = old method).
-7. **Open user decision:** keep the qattn prefill kernel on at short context? It is −0.9% at 2k and +4.3% at 128k. Gating it by context length needs plumbing.
+7. ~~**Open user decision: qattn prefill at short context.**~~ **Resolved 2026-10-05 by 18:** with v2, Triton is −0.2%
+   [−0.5, −0.1] at 2k and −0.8% at 8k vs qattn (4 rounds, `results/prefill_ab/r18_item7_short_ab.jsonl`) and further
+   behind at longer contexts. There is no crossover, so qattn stays on at all lengths and needs no gating.
 8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
 9. **Non-code levers, user's call:**
-   - Raise the power limit from 475 W toward 575 W; prefill is power-bound.
+   - Raise the power limit from 475 W toward 575 W; prefill is power-bound (18 §3: the cap costs the GEMMs ~3% clock
+     whenever attention gets faster).
    - Allow Nsight Compute counters with the host option `NVreg_RestrictProfilingOnRootUsers=0`.
