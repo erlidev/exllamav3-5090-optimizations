@@ -113,9 +113,11 @@ Design (`model/fwd_graph.py`, `Model.forward`, BC classes):
   A failed capture marks the key eager. `EXL3_FWD_GRAPH=0` disables.
 
 Result: verify round −0.54 ms (17.73 → 17.19 ms ctx 0), −0.37 ms at 32k; plain decode step 13.20 → 12.79 ms (ctx 0,
-+3.2%), 13.97 → 13.75 (32k, +1.6%), plain e2e +3.8%. Bit-exact (same kernels, same arguments). Known cosmetic issue:
-with the `cudaMallocAsync` allocator torch prints "uncaptured free of a captured allocation" warnings when a graph is
-evicted or at process exit (benign).
++3.2%), 13.97 → 13.75 (32k, +1.6%), plain e2e +3.8%. Bit-exact (same kernels, same arguments). The original version
+printed "uncaptured free of a captured allocation" warnings under `cudaMallocAsync` on graph eviction / exit: its outputs
+were capture-time allocations. **Fixed 2026-10-05** (LOG "consolidation"): outputs are allocated before the capture and
+written by the graph's last nodes, every capture-time tensor is released inside the capture; copy cost neutral. Cache
+bound: ≤ 8 graphs (LRU), CUDA graph pool 32 MiB shared + ≤ 7.6 MiB static outputs per graph.
 
 ## 5. #7 — fold the MTP fixup into draft step 0 (dropped, neutral)
 Implemented (bs1: the accepted tokens' MTP pass rides with draft step 0 as an (A)-row forward, head on the last row;

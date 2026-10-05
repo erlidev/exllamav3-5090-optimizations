@@ -16,22 +16,34 @@ Start here in a new session. Then read `AGENTS.md` (workflow and rules), `docs/B
   - Prefill drifts about ±2% with GPU temperature (475 W cap). Trust paired alternating A/B runs (`bench/prefill_ab.py`) over single full-suite runs.
 
 ## Results so far
-Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1.5 Qwen3.8-27B EXL3 4.50 bpw with an 8-bit KV cache.
+Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1.5 Qwen3.8-27B EXL3 4.50 bpw with an 8-bit
+KV cache. Re-baselined 2026-10-05: `results/baseline_v154.json` (full suite on main, all defaults) and
+`results/upstream_v154_full.json` (the same suite on pristine upstream v1.5.4, scratch tree `results/scratch/up154` on the
+server with its own extension build). Both use the same harness, whose forward-level decode now takes the Generator's
+paged path (model-level graph where present, see `docs/BENCHMARK.md`). Prefill comes from alternating A/B runs
+(`results/prefill_ab/v154_ours_vs_upstream_ab.jsonl`, 2 rounds, paired deltas within ±0.1%); the single full runs agree
+within 0.5%.
 
-| Metric | Upstream v1.5.3 baseline | Now | ninfer NVFP4 |
+| Metric | Upstream v1.5.4 | Now | ninfer NVFP4 |
 |---|---|---|---|
-| Prefill 2k | 3,854 | ~7,200 † | 12,524 |
-| Prefill 8k | 3,707 | ~6,450 † | 11,599 |
-| Prefill 32k | 3,313 | ~5,380 | 9,713 |
-| Prefill 128k | 2,331 | ~3,280 | 5,865 |
-| Decode bs1, ctx 0 | 73.3 | 76.4 | 79.3 (short) |
-| Decode bs1, 32k | 66.6 | 72.4 | 75.2 |
-| Decode bs1, 128k | 53.8 | 63.4 | — |
-| MTP4 e2e (`bench spec`, 12 prompts) | 161.2 (pre-14) | **184.3** (MTP5: 184.6) | 178 (MTP4) |
-| MTP4 decode @32k (`bench spec --contexts 32768`) | 132.4 (pre-14) | **148.5** (MTP5: 142.4) | — |
-| Plain decode e2e via Generator (`bench spec --draft none`) | — | **77.2** (74.4 before 16) | — |
+| Prefill 2k | 3,817 | **6,661** (+75%) | 12,524 |
+| Prefill 8k | 3,664 | **6,325** (+73%) | 11,599 |
+| Prefill 32k | 3,277 | **5,326** (+63%) | 9,713 |
+| Prefill 128k | 2,311 | **3,262** (+41%) | 5,865 |
+| Decode bs1, ctx 0 | 71.7 | **78.6** (+9.5%) | 79.3 (short) |
+| Decode bs1, 32k | 67.2 | **74.3** (+10.6%) | 75.2 |
+| Decode bs1, 128k | 57.2 | **64.9** (+13.5%) | — |
+| Verify forward S=5 @32k (fwd/s) | 52.8 | **67.3** (+27%) | — |
+| MTP4 e2e (`bench spec`, 12 prompts × 512) | 159.7 | **184.1** (+15.3%) | 178 (MTP4) |
+| MTP5 e2e | 161.2 | **184.8** (+14.6%) | — |
+| MTP4 decode @32k | 122.1 | **148.8** (+21.9%) | — |
+| MTP5 decode @32k | 121.0 | **142.8** (+18.0%) | — |
+| Plain decode e2e via Generator (12 × 512) | 70.6 | **77.2** (+9.2%) | — |
+| Draft-side VRAM MTP4 / MTP5 (GiB) | 1.19 / 1.33 | **0.632 / 0.634** | — |
 
-† From paired A/B runs. The single full run `results/20261004T020118Z_qattn_full.json` measured prefill 6,665 at 2k and 6,335 at 8k; its other numbers match. The latest quick baseline is `results/baseline_int8.json`, recorded before the attention work in 08.
+Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the fastest draft length at short context
+(+0.4%), MTP4 wins at 32k. The old table's "upstream" column was v1.5.3 measured with the legacy `batch_shape` decode
+(e.g. decode 73.3 / 66.6 / 53.8); `EXL3OPT_DECODE_PATH=legacy` reproduces that method.
 
 **Changes kept** (each is gated to sm_12x and has a disable switch):
 - **Decode GEMV, 02:** faster split-K reduction plus programmatic dependent launch with L2 weight prefetch. Disable: `EXL3_GEMV_PDL=0`.
@@ -50,13 +62,16 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
   +2.4% MTP5, +2.6% @32k, plain decode +3.8% (this also covers queue item 6). Disable: `EXL3_FWD_GRAPH=0`. Bit-exact,
   round-identical. Round 17.93 → 17.19 ms. Dropped: draft-loop graph (#4, ≤ 0.1 ms left) and fixup folding (#7, neutral,
   changes draft numerics). Correctness reference regenerated after 14/15 (old: `results/reference/pre14/`).
+  The graph's outputs are allocated outside the capture, so it prints no cudaMallocAsync "uncaptured free" warnings
+  (fixed 2026-10-05). Its cache holds at most 8 graphs (LRU), using a 32 MiB shared CUDA graph pool plus ≤ 7.6 MiB of
+  outputs per graph.
 - **Attention on the 8-bit KV cache, 08:** direct-read decode/verify kernels and a prefill kernel. Disable: `EXL3_QATTN_DECODE=0` and `EXL3_QATTN_PREFILL=0`. The correctness reference was regenerated for this; the old one is in `results/reference/pre08/`.
 
 **Rejected:**
 - FP8 activations: KL ≈ 0.05.
 - Chunk 4096: user prefers 2048.
 - The l9 partial-INT8 policy: model-specific.
-- Weight caching: a bad VRAM tradeoff.
+- Weight caching: a bad VRAM tradeoff. The opt-in code (`EXL3_PREFILL_INT8_WCACHE_GB`) was removed on 2026-10-05.
 - The `sm_120a` build target: nothing needs it.
 
 ## Next-session queue, in order
@@ -78,11 +93,11 @@ Median tok/s on the RTX 5090 at its 475 W power limit. The test model is Swift-1
      are what is left.
    - **Deferred by user (2026-10-04): truncated-vocab draft head (13 #2).** It needs a per-model token-frequency list, which users would have to generate for each new model. Revisit later.
 3. **Layer-major multi-chunk prefill (approved).** Run each layer over G chunks of 2048, so the INT8 weight rebuild happens once per G chunks. The output stays bit-identical to chunk 2048. Estimated +5% at G=2 and +7–8% at G=4 (07 §next). Needs a model prefill path plus generator support. Tradeoff: one generator step is longer while prefill runs.
-4. **Remove the weight-cache code** (`EXL3_PREFILL_INT8_WCACHE_GB`, commit affc9d9). The user doesn't want it; removing it keeps the upstream delta small.
+4. ~~**Remove the weight-cache code**~~ **Done 2026-10-05** (`EXL3_PREFILL_INT8_WCACHE_GB`, affc9d9 reverted; `exl3.py` / `exl3_int8.py` back to their pre-cache state, `--strict` bit-exact).
 5. **Faster prefill attention kernel:** dequantize V once per block into shared memory, 128-row blocks. Estimated +4–8% at 128k (08). Also investigate why the GEMMs after the attention kernel slow down under the power cap, using clock telemetry.
 6. ~~**Decode graph-boundary idle.**~~ **Done 2026-10-05** with the model-level forward graph (16 §4): plain decode step
-   13.20 → 12.79 ms. Note: `bench run` / `fwd_ab` forward-level decode passes `batch_shape`, so they still measure the
-   per-layer-graph path; Generator-based benches (`bench spec`, `mtp_profile`) see the graph.
+   13.20 → 12.79 ms. Since 2026-10-05 `bench run` / `fwd_ab` measure forward-level decode through the Generator's paged
+   path, so they see the graph too (`EXL3OPT_DECODE_PATH=legacy` = old method).
 7. **Open user decision:** keep the qattn prefill kernel on at short context? It is −0.9% at 2k and +4.3% at 128k. Gating it by context length needs plumbing.
 8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
 9. **Non-code levers, user's call:**
