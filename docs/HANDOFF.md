@@ -28,8 +28,8 @@ within 0.5%.
 |---|---|---|---|
 | Prefill 2k | 3,817 | **6,661** (+75%) ¶ | 12,524 |
 | Prefill 8k | 3,664 | **6,997** (+91%) ¶ | 11,599 |
-| Prefill 32k | 3,277 | **5,877** (+79%) ¶ | 9,713 |
-| Prefill 128k | 2,311 | **3,553** (+54%) ¶ | 5,865 |
+| Prefill 32k | 3,277 | **6,047** (+85%) ∆ | 9,713 |
+| Prefill 128k | 2,311 | **3,810** (+65%) ∆ | 5,865 |
 | Decode bs1, ctx 0 | 71.7 | **78.6** (+9.5%) | 79.3 (short) |
 | Decode bs1, 32k | 67.2 | **74.3** (+10.6%) | 75.2 |
 | Decode bs1, 128k | 57.2 | **64.9** (+13.5%) | — |
@@ -53,6 +53,11 @@ reproduce the ‡ row within 0.5%). Bit-identical outputs.
 each length separate, 3 + 3 rounds in both orders, vs `EXL3_IGEMM_GROUP=0` (= before, whose medians 6,616 / 6,882 /
 5,786 / 3,520 reproduce the § row within 0.7%): +0.5…0.6 / +1.7…1.9 / +1.5…1.6 / +0.9…1.0%. Not bit-identical (KL vs
 FP16 3.05e-3 vs 3.01e-3, within the realization spread, see 20 §3).
+
+∆ After 22 (prefill attention v3, 2026-10-06): `results/prefill_ab/r22_final_ab.jsonl`, same-session paired vs v2
+(`EXL3_QATTN_PF_V3=0`, medians 6,708 / 7,043 / 5,910 / 3,567): −0.2 / +0.3 / +2.3 / +6.8% (first session, 3 rounds:
++0.0 / +0.5 / +2.3 / +6.7%). Bit-identical. 2k / 8k rows unchanged (neutral). With the opt-in int8 q
+(`EXL3_QATTN_PF_Q8=row`): +5.7% at 32k / +15.9% at 128k vs v2, i.e. ≈ 6,230 / 4,128; pending a user decision (see 7a.2).
 
 **Apples to apples on the same base model (21, 2026-10-06).** turboderp's official Qwen3.8-27B EXL3 `SC_4.00bpw_H5_V6`
 (has an MTP head) vs ninfer NVFP4, one session, alternating; upstream = pristine v1.5.4 on the same 4.00 bpw model
@@ -107,6 +112,12 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
   PV output groups), V dequantized once per tile into fp16 smem (`ldmatrix.trans`), q fragments in registers, exact
   cross-warp softmax. **Bit-identical** to the v1 kernel at every split count; kernel −4…−7%; prefill +3.4% at 128k,
   +1.4% at 32k. Disable: `EXL3_QATTN_PF_V2=0` (v1; `EXL3_QATTN_PREFILL=0` = Triton as before).
+- **Prefill attention v3, 22:** `qattn_prefill_v3.cu` (head_dim 256): 128 query rows per CTA (8 warps × 16 rows over
+  the whole head dim, no cross-warp softmax exchange), V dequantized in place in its ring stage, 3-stage ring; each
+  64-row half streams v1's split range → **bit-identical** to v1/v2 at every split count. Runs where the key range is
+  split (≥ 8k), v2 below. Kernel −12% at 32k/128k, attention time −10/−12% at an unchanged SM clock (no power-cap
+  payback); prefill +2.3% 32k / +6.8% 128k. Disable: `EXL3_QATTN_PF_V3=0` (v2). Option, off: `EXL3_QATTN_PF_Q8=row`
+  (int8 q per row, one IMMA instead of hi/lo; see 7a.2).
 
 - **Grouped INT8 GEMMs + shared activation quantization, 20:** `igemm_grp` runs sibling projections as one launch
   (bit-identical per segment to the v1 kernel); MLP gate/up share one activation quantization (gate's basis, up's
@@ -168,7 +179,15 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
       +3–6% estimate). The power cap took ~half: the SM clock fell 2.4% at 32k. 128 × 256 tiles were rejected (registers,
       see Rejected). Follow-up: 2-CTA clusters with TMA multicast of the shared tile, which would give the 128 × 256
       L2 saving with 128 × 128 register tiles.
-   2. Attention rework: 128 query rows per block (bit-exact); q quantized to a single int8 (needs a numerics study). Est. +5% at 32k, +13% at 128k.
+   2. ~~Attention rework~~ **Done 2026-10-06** (`docs/research/22-prefill-attention-v3.md`): v3 kernel, 128 rows per
+      CTA, bit-identical, default on: +2.3% 32k / +6.8% 128k. **Open user decision:** `EXL3_QATTN_PF_Q8=row` (q as one
+      int8 per row) gives +5.7% 32k / +15.9% 128k vs v2 (kernel −25%). Its long-context KL vs the exact path is inside
+      the spread of equivalent variants (Triton, split count; 16k/32k/128k, 4 windows, 2048- and 256-token tails), and
+      correctness-suite KL is at the top of the known band. But MTP4 τ on the 12-prompt set moved −0.041 ± 0.023
+      paired (−1.2%, 1.8σ; Triton yardstick −0.019 ± 0.038), and at 32k τ is equal. Turn it on, or first run a larger
+      acceptance study. The remaining attention cost is the per-32-group K promotion (cache format; a per-key K scale
+      would remove it, but needs a cache-format change and its own KL study). Follow-ups: 64-key tiles on the int8
+      path, TMA K/V loads.
    3. Elementwise fusions for the INT8 path: SwiGLU epilogue, norm plus quant, residual into down/o, rope. Est. +3%.
    4. Weight rebuild streamed into the GEMM through L2. Est. +3.5% at 2k, about +1% elsewhere.
    5. GDN small ops. Est. +0.5%.

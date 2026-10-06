@@ -626,3 +626,38 @@ noise), verdict (kept / reverted / neutral), commit.
   0.0092 / 1.3458 (bf16 1.3333).
 - Verdict: on the same model class ours beats ninfer by 4-7% at every decode-side metric at equal acceptance (11% for
   MTP3 at 32k), and trails by 1.6x in prefill (FP4 MLP + 8-bit implementation gap, 19).
+
+## 2026-10-06 — Prefill attention v3: 128 rows per CTA (exact) + int8 q option (HANDOFF 7a.2) — see 22
+- Hypothesis (19): attention is the largest closable gap (161 vs 103 ms per chunk at 32k, 2.9 vs 1.85 pJ/FLOP, excess
+  outside the MMAs). Studied ninfer's `mxfp8_kv_tiled_mma_kernel`: 128 rows/CTA, 8 warps x 16 rows x full D, 64-key
+  tiles, single stage, FP8 q per row, K with ONE scale per key (no per-group promotion), exp2 with the scale in an
+  FFMA. Our hot loop: v2 780 instr per warp tile (336 FLOP/instr) vs ninfer ~1,400 FLOP/instr; the biggest non-MMA
+  item is the per-32-group promotion (LEA + I2FP + FFMA + accumulator-quad MOVs per score and group) -- cache format.
+- ALU microbench (sm_120): FFMA 130/clk/SM, IMAD 65, I2FP+FFMA+IADD 69 elem, ex2 17; fma.rn.f32x2 lowers to 2 FFMA.
+  -> magic-number int->float not cheaper than LEA + I2FP; not built.
+- v3 kernel (`qattn_prefill_v3.cu`): 8 warps x 16 rows over all 256 dims (v1 per-warp arithmetic, no cross-warp
+  exchange), q-lo in registers / q-hi in smem, v2's V dequant + lazy rescale; each 64-row half streams v1's split
+  tile range -> torch.equal v1 at splits 1-4, in-model 32k/128k bit-exact, correctness --strict PASS. 255 regs,
+  44-52 B spills. Kernel 32k 9,273 -> 8,160 us (-12.0%), 128k 37,566 -> 32,876 (-12.5%); 2k-6k 5-12% SLOWER at one
+  split (384 CTAs quantize worse) -> exact v3 only where splits > 1 (>= 8k), v2 below (both exact).
+- Tried: corr added after IMMA instead of as accumulator init (MOV -> IADD, neutral); in-place V dequant into the
+  ring stage + two-phase q staging -> 3 stages for exact: kernel -0.9% (4 runs), kept; 4 stages for int8 q: exceeds
+  smem; int8 q 3 vs 2 stages: -3.6%.
+- int8 q options (EXL3_QATTN_PF_Q8=row|g32): one IMMA per 32x32; kernel -25% / -22% vs v2; row == v1 mode 1 bitwise.
+- ABAB (3 rounds, --separate) vs v2: exact +0.0/+0.5/+2.3/+6.7%, int8 row +0.2/+1.5/+5.7/+15.9%, g32
+  +0.1/+1.2/+4.8/+13.0% at 2k/8k/32k/128k; confirmation (3-stage exact, 2 rounds): +2.3/+6.8% and +5.3/+15.6% at
+  32k/128k.
+- clock_probe: attention ms 1,278 -> 1,151 (exact) / 977 (row) at 32k, 19,985 -> 17,659 / 14,904 at 128k at the SAME
+  SM clock; GEMM segments unchanged or slightly faster -> no power-cap payback this time (energy per FLOP down:
+  ~2.6 / ~2.2 pJ/FLOP vs 2.9).
+- Numerics (bench.attn_numerics, 4 windows, vs exact path): tail 2048 mean KL row 2.97/3.13/3.13e-3, g32
+  3.02/3.14/3.13e-3, Triton 2.96/3.07/3.18e-3, split1 2.99/3.13/3.11e-3 at 16k/32k/128k; tail 256: row
+  2.9/3.7/3.3e-4, g32 2.7/3.6/3.4e-4, Triton 2.7/3.2/3.3e-4, split1 2.7/3.5/2.9e-4 -> within the yardsticks.
+  correctness vs stored ref: row prefill/decode/verify KL 1.49e-4/3.49e-3/3.87e-3, g32 1.36e-4/3.41e-3/3.83e-3,
+  Triton 1.28e-4/3.38e-3/3.21e-3.
+- MTP: with int8 row as default the quick suite changed 2/3 greedy outputs, acceptance prose 0.396 -> 0.365, e2e
+  -2.1%. bench spec MTP4 12x512: tau exact 3.291 / row 3.235 / Triton 3.256; paired dtau row -0.041 +- 0.023
+  (1.8 sem), Triton -0.019 +- 0.038; 32k tau 2.78 / 2.80 / 2.81. Borderline -> int8 row NOT default (briefly made
+  default + reference regenerated, rolled back; reference unchanged). Left as a switch for the user.
+- Final default: v3 exact. correctness --strict PASS; quick suite decode/S=5/MTP +0.2..+0.3% neutral, MTP outputs
+  identical. GPU idle (0%, 35-44 C) before each batch; container exl3opt-drafts.

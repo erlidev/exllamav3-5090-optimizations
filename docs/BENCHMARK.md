@@ -374,3 +374,15 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
   upstream, a second ninfer block as a drift check; nvidia-smi log at 1 Hz. Output: `results/a2a/`.
 - `python bench/a2a_summary.py results/a2a --ours-full F --up-full F --ours-mtp3 F --up-mtp3 F [--json OUT]` (local):
   ninfer results mapped onto our metric names / definitions (see its docstring), prefill medians and paired ratios.
+
+## Prefill attention v3 tools (22-prefill-attention-v3)
+- `python -m bench.qattn_test --mode prefill --qlen 2048 --pf-variants --v3`: also the v3 kernel (ext mode 8, must equal
+  v1 bitwise at splits 1-4) and its int8-q options (mode 9 = int8 per row, must equal v1's mode 1; mode 25 = int8 per
+  (row, group)) with their error vs fp32 attention and per-layer time.
+- `python -m bench.attn_numerics [--contexts 16384,32768,131072] [--tail 2048|256] [--windows 4] [--variants
+  exact,row,g32,triton,split1]`: long-context tail logits of prefill attention variants vs the exact path (mean / p99 /
+  max KL, top-1, PPL), switched in-process; `triton` and `split1` are the noise yardsticks (with a 2048-token tail even
+  a merge-order change gives KL ~3e-3 through the tail's INT8 GEMMs; the 256-token tail has a ~3e-4 floor).
+- Toggles: `EXL3_QATTN_PF_V3=0` (v2 everywhere), `EXL3_QATTN_PF_Q8=row|g32` (int8 q, v3 at every length; default
+  exact), `EXL3_QATTN_PF3_CFG=2` (experiment: 2-stage exact layout with a separate fp16 V tile).
+- `results/kernels/r22_sass_hist.sh OBJ FUNC`: instruction histogram of a kernel's main loop from `cuobjdump -sass`.
