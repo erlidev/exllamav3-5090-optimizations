@@ -1,0 +1,44 @@
+=== 09:00:26 start stages: prefill ours_full ninfer1 up_full ours_mtp3 up_mtp3 ninfer2
+    gpu: 34, 0 %, 20.83 W
+    gpu: 34, 0 %, 20.83 W
+=== 09:00:26 prefill round 1 ours
+    gpu: 52, 99 %, 475.32 W
+=== 09:02:19 prefill round 1 up
+    gpu: 55, 0 %, 400.35 W
+=== 09:04:43 prefill round 1 ninfer
+    gpu: 54, 0 %, 375.39 W
+=== 09:06:08 prefill round 2 up
+    gpu: 56, 0 %, 414.11 W
+=== 09:08:34 prefill round 2 ninfer
+    gpu: 65, 100 %, 474.98 W
+=== 09:09:59 prefill round 2 ours
+    gpu: 55, 0 %, 390.82 W
+=== 09:11:33 prefill round 3 ninfer
+    gpu: 67, 100 %, 474.93 W
+=== 09:12:59 prefill round 3 ours
+    gpu: 63, 49 %, 459.62 W
+=== 09:14:33 prefill round 3 up
+    gpu: 55, 0 %, 401.80 W
+=== 09:16:59 ours full suite
+    gpu: 54, 0 %, 253.09 W
+=== 09:28:29 ninfer b1 decode
+=== 09:30:39 ninfer b1 e2e plain
+=== 09:36:48 ninfer b1 e2e mtp4
+=== 09:40:04 ninfer b1 e2e mtp3
+=== 09:43:24 ninfer b1 e2e mtp3lm
+=== 09:46:36 ninfer b1 ctx32k mtp4
+=== 09:47:44 ninfer b1 ctx32k mtp3
+=== 09:48:53 ninfer b1 ctx32k mtp3lm
+    gpu: 54, 1 %, 406.30 W
+=== 09:50:00 upstream full suite
+    gpu: 53, 0 %, 191.12 W
+=== 10:04:15 ours spec MTP3 (production cache)
+    gpu: 54, 36 %, 99.12 W
+=== 10:06:38 upstream spec MTP3 (production cache)
+    gpu: 54, 0 %, 191.08 W
+=== 10:09:37 ninfer b2 decode
+=== 10:11:47 ninfer b2 e2e plain
+=== 10:17:56 ninfer b2 e2e mtp4
+=== 10:21:11 ninfer b2 ctx32k mtp4
+    gpu: 60, 100 %, 457.48 W
+=== 10:22:18 DONE

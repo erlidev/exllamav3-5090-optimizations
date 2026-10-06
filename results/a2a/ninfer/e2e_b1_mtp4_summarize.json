@@ -1,0 +1,151 @@
+{
+  "schema_version": 15,
+  "artifact_type": "ninfer_bench_report",
+  "tool": "ninfer_bench",
+  "command": "./build/bench/ninfer_bench --weights /ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer --kv-dtype fp8 --prefill-chunk 2048 -o json --corpus /a2a/corpus/spec_summarize.txt -pg 780,511 -r 3 --warmup 1 --max-ctx 153600 --spec mtp --draft-tokens 4 --output-file /a2a/ninfer/e2e_b1_mtp4_summarize.json",
+  "environment": {"gpu_name": "NVIDIA GeForce RTX 5090", "cuda_runtime_version": "13.2", "cuda_driver_version": "13.2", "device_id": 0},
+  "artifact": {"path": "/ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer", "file_size_bytes": 23719715844},
+  "load": {
+    "architecture": "Qwen3_5ForCausalLM",
+    "name": "qwen3.8-27b",
+    "formats": ["bf16","fp32","fp8_e4m3fn_row_bf16","nvfp4","q8_g32_fp16"],
+    "prefill_signature": "e6eae48276e11c15c932cb90d258b51b81e144dc13fb461e7ffa202d2caa440a",
+    "load_seconds": 4.242621649,
+    "upload_seconds": 3.264773898,
+    "artifact_bytes_read": 20839732618,
+    "host_to_device_bytes": 20826854848,
+    "peak_staging_bytes": 268435456,
+    "device_object_count": 671,
+    "host_object_count": 4
+  },
+  "memory": {
+    "device": 0,
+    "max_context": 153600,
+    "kv_capacity_mode": "explicit",
+    "kv_capacity": 153600,
+    "kv_capacity_page_groups": 2400,
+    "kv_capacity_max_page_groups": 2400,
+    "kv_cache": "fp8-e4m3-row256",
+    "weights": {"capacity_bytes": 20826889216, "used_bytes": 20826889216, "peak_used_bytes": 20826889216},
+    "sequence": {"capacity_bytes": 5578152192, "used_bytes": 5578152192, "peak_used_bytes": 5578152192},
+    "workspace": {"capacity_bytes": 535642112, "used_bytes": 0, "peak_used_bytes": 0},
+    "vision_workspace": null,
+    "minimum_runtime_reservation_bytes": 6199777536,
+    "kv_capacity_increment_bytes": 0,
+    "runtime_reservation_bytes": 6199777536,
+    "available_after_weights_bytes": 12307857408,
+    "available_after_startup_bytes": 6188367872,
+    "kv_capacity_headroom_bytes": 0,
+    "planned_slack_bytes": 6108079872,
+    "cuda_graph_allowance_bytes": 85983232,
+    "kv_payload_bytes": 5389648896
+  },
+  "config": {
+    "max_context": 153600,
+    "prefill_chunk": 2048,
+    "kv_cache": "fp8-e4m3-row256",
+    "speculative_backend": "mtp",
+    "draft_tokens": 4,
+    "proposal_head": "full",
+    "use_cuda_graph": true,
+    "decode_path": "mtp_cuda_graph",
+    "decode_graph_prime": {"primed": true, "output_tokens": 11},
+    "repetitions": 3,
+    "warmup": 1,
+    "corpus_path": "/a2a/corpus/spec_summarize.txt",
+    "corpus_tokens": 780
+  },
+  "tests": [
+    {
+      "label": "pp780+tg511",
+      "kind": "pp+tg",
+      "n_prompt": 780,
+      "n_gen": 511,
+      "requested_output_tokens": 512,
+      "prefill_tok_s_mean": 10319.12506,
+      "prefill_tok_s_stddev": 2.342013471,
+      "decode_output_tok_s_mean": 165.4791605,
+      "decode_output_tok_s_stddev": 0.007309444392,
+      "decode_engine_tok_s_mean": 165.4791605,
+      "decode_engine_tok_s_stddev": 0.007309444392,
+      "prepare_seconds_mean": 4.057333333e-06,
+      "prepare_seconds_stddev": 1.126181306e-06,
+      "prefill_seconds_mean": 0.07558780633,
+      "prefill_seconds_stddev": 1.715584315e-05,
+      "decode_seconds_mean": 3.088002133,
+      "decode_seconds_stddev": 0.0001364030728,
+      "total_seconds_mean": 3.163961386,
+      "total_seconds_stddev": 0.0001313385805,
+      "workspace_peak_bytes": 535642112,
+      "workspace_allocator_peak_bytes": 535642112,
+      "speculative": {
+        "backend": "mtp",
+        "enabled": true,
+        "draft_window": 4,
+        "rounds": 516,
+        "drafted_tokens": 2055,
+        "accepted_tokens": 1017,
+        "fallback_steps": 0,
+        "acceptance_rate": 0.4948905109,
+        "acceptance_length": 2.970930233,
+        "accepted_per_position": [387, 270, 204, 156]
+      },
+      "reps": [
+        {
+          "generated_output_tokens": 512,
+          "decode_output_tokens": 511,
+          "decode_engine_tokens": 511,
+          "timings": {"prepare_seconds": 4.959e-06, "vision_seconds": 0, "prefill_seconds": 0.075586188, "decode_seconds": 3.087881363, "total_seconds": 3.163857107},
+          "speculative": {
+            "backend": "mtp",
+            "enabled": true,
+            "draft_window": 4,
+            "rounds": 172,
+            "drafted_tokens": 685,
+            "accepted_tokens": 339,
+            "fallback_steps": 0,
+            "acceptance_rate": 0.4948905109,
+            "acceptance_length": 2.970930233,
+            "accepted_per_position": [129, 90, 68, 52]
+          }
+        },
+        {
+          "generated_output_tokens": 512,
+          "decode_output_tokens": 511,
+          "decode_engine_tokens": 511,
+          "timings": {"prepare_seconds": 4.418e-06, "vision_seconds": 0, "prefill_seconds": 0.075571517, "decode_seconds": 3.087974958, "total_seconds": 3.163918161},
+          "speculative": {
+            "backend": "mtp",
+            "enabled": true,
+            "draft_window": 4,
+            "rounds": 172,
+            "drafted_tokens": 685,
+            "accepted_tokens": 339,
+            "fallback_steps": 0,
+            "acceptance_rate": 0.4948905109,
+            "acceptance_length": 2.970930233,
+            "accepted_per_position": [129, 90, 68, 52]
+          }
+        },
+        {
+          "generated_output_tokens": 512,
+          "decode_output_tokens": 511,
+          "decode_engine_tokens": 511,
+          "timings": {"prepare_seconds": 2.795e-06, "vision_seconds": 0, "prefill_seconds": 0.075605714, "decode_seconds": 3.088150078, "total_seconds": 3.164108889},
+          "speculative": {
+            "backend": "mtp",
+            "enabled": true,
+            "draft_window": 4,
+            "rounds": 172,
+            "drafted_tokens": 685,
+            "accepted_tokens": 339,
+            "fallback_steps": 0,
+            "acceptance_rate": 0.4948905109,
+            "acceptance_length": 2.970930233,
+            "accepted_per_position": [129, 90, 68, 52]
+          }
+        }
+      ]
+    }
+  ]
+}

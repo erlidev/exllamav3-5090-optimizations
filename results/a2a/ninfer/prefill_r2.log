@@ -1,0 +1,21 @@
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 13.2.0
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+[ninfer_bench] loading /ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer (max_context=135168, kv_cache=fp8-e4m3-row256)
+[ninfer_bench] test 1/4 pp2048: warmup=1 reps=2
+[ninfer_bench] test 2/4 pp8192: warmup=1 reps=2
+[ninfer_bench] test 3/4 pp32768: warmup=1 reps=2
+[ninfer_bench] test 4/4 pp131072: warmup=1 reps=2
+wrote /a2a/ninfer/prefill_r2.json

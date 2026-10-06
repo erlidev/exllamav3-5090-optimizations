@@ -1,0 +1,333 @@
+{
+  "schema_version": 15,
+  "artifact_type": "ninfer_bench_report",
+  "tool": "ninfer_bench",
+  "command": "./build/bench/ninfer_bench --weights /ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer --kv-dtype fp8 --prefill-chunk 2048 -o json --corpus /a2a/corpus/workload_ids.txt -n 128 -pg 32768,128;131072,128 -r 3 --warmup 1 --max-ctx 135168 --output-file /a2a/ninfer/dec_b2.json",
+  "environment": {"gpu_name": "NVIDIA GeForce RTX 5090", "cuda_runtime_version": "13.2", "cuda_driver_version": "13.2", "device_id": 0},
+  "artifact": {"path": "/ninfer/Qwen3.8-27B-nvfp4-NInfer/qwen3_8_27b_nvfp4.ninfer", "file_size_bytes": 23719715844},
+  "load": {
+    "architecture": "Qwen3_5ForCausalLM",
+    "name": "qwen3.8-27b",
+    "formats": ["bf16","fp32","fp8_e4m3fn_row_bf16","nvfp4"],
+    "prefill_signature": "e6eae48276e11c15c932cb90d258b51b81e144dc13fb461e7ffa202d2caa440a",
+    "load_seconds": 4.136310647,
+    "upload_seconds": 3.159297657,
+    "artifact_bytes_read": 20388464010,
+    "host_to_device_bytes": 20375587264,
+    "peak_staging_bytes": 268435456,
+    "device_object_count": 659,
+    "host_object_count": 4
+  },
+  "memory": {
+    "device": 0,
+    "max_context": 135168,
+    "kv_capacity_mode": "explicit",
+    "kv_capacity": 135168,
+    "kv_capacity_page_groups": 2112,
+    "kv_capacity_max_page_groups": 2112,
+    "kv_cache": "fp8-e4m3-row256",
+    "weights": {"capacity_bytes": 20375621632, "used_bytes": 20375621632, "peak_used_bytes": 20375621632},
+    "sequence": {"capacity_bytes": 4640720896, "used_bytes": 4640720896, "peak_used_bytes": 4640720896},
+    "workspace": {"capacity_bytes": 535642112, "used_bytes": 0, "peak_used_bytes": 0},
+    "vision_workspace": null,
+    "minimum_runtime_reservation_bytes": 5188945920,
+    "kv_capacity_increment_bytes": 0,
+    "runtime_reservation_bytes": 5188945920,
+    "available_after_weights_bytes": 12760842240,
+    "available_after_startup_bytes": 7580876800,
+    "kv_capacity_headroom_bytes": 0,
+    "planned_slack_bytes": 7571896320,
+    "cuda_graph_allowance_bytes": 12582912,
+    "kv_payload_bytes": 4463788032
+  },
+  "config": {
+    "max_context": 135168,
+    "prefill_chunk": 2048,
+    "kv_cache": "fp8-e4m3-row256",
+    "speculative_backend": "none",
+    "draft_tokens": 0,
+    "proposal_head": "full",
+    "use_cuda_graph": true,
+    "decode_path": "cuda_graph",
+    "decode_graph_prime": {"primed": true, "output_tokens": 3},
+    "repetitions": 3,
+    "warmup": 1,
+    "corpus_path": "/a2a/corpus/workload_ids.txt",
+    "corpus_tokens": 165398
+  },
+  "tests": [
+    {
+      "label": "tg128",
+      "kind": "tg",
+      "n_prompt": 0,
+      "n_gen": 128,
+      "requested_output_tokens": 129,
+      "prefill_tok_s_mean": null,
+      "prefill_tok_s_stddev": null,
+      "decode_output_tok_s_mean": 79.25458914,
+      "decode_output_tok_s_stddev": 0.007642723947,
+      "decode_engine_tok_s_mean": 79.25458914,
+      "decode_engine_tok_s_stddev": 0.007642723947,
+      "prepare_seconds_mean": 1.576e-06,
+      "prepare_seconds_stddev": 6.104326335e-07,
+      "prefill_seconds_mean": null,
+      "prefill_seconds_stddev": null,
+      "decode_seconds_mean": 1.615048443,
+      "decode_seconds_stddev": 0.0001557494191,
+      "total_seconds_mean": 1.628257179,
+      "total_seconds_stddev": 0.0002045261261,
+      "workspace_peak_bytes": 535642112,
+      "workspace_allocator_peak_bytes": 535642112,
+      "speculative": {
+        "backend": "none",
+        "enabled": false,
+        "draft_window": 0,
+        "rounds": 0,
+        "drafted_tokens": 0,
+        "accepted_tokens": 0,
+        "fallback_steps": 0,
+        "acceptance_rate": null,
+        "acceptance_length": null,
+        "accepted_per_position": []
+      },
+      "reps": [
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 1.312e-06, "vision_seconds": 0, "prefill_seconds": 0.012926837, "decode_seconds": 1.615001791, "total_seconds": 1.628143085},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        },
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 1.142e-06, "vision_seconds": 0, "prefill_seconds": 0.012906728, "decode_seconds": 1.615222187, "total_seconds": 1.628493301},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        },
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 2.274e-06, "vision_seconds": 0, "prefill_seconds": 0.012970701, "decode_seconds": 1.614921351, "total_seconds": 1.628135151},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "pp32768+tg128",
+      "kind": "pp+tg",
+      "n_prompt": 32768,
+      "n_gen": 128,
+      "requested_output_tokens": 129,
+      "prefill_tok_s_mean": 9529.420432,
+      "prefill_tok_s_stddev": 5.670558133,
+      "decode_output_tok_s_mean": 75.13563002,
+      "decode_output_tok_s_stddev": 0.003088366425,
+      "decode_engine_tok_s_mean": 75.13563002,
+      "decode_engine_tok_s_stddev": 0.003088366425,
+      "prepare_seconds_mean": 0.000102206,
+      "prepare_seconds_stddev": 1.799735814e-06,
+      "prefill_seconds_mean": 3.438614968,
+      "prefill_seconds_stddev": 0.002046039903,
+      "decode_seconds_mean": 1.703585903,
+      "decode_seconds_stddev": 7.002237006e-05,
+      "total_seconds_mean": 5.142615233,
+      "total_seconds_stddev": 0.002013135282,
+      "workspace_peak_bytes": 535642112,
+      "workspace_allocator_peak_bytes": 535642112,
+      "speculative": {
+        "backend": "none",
+        "enabled": false,
+        "draft_window": 0,
+        "rounds": 0,
+        "drafted_tokens": 0,
+        "accepted_tokens": 0,
+        "fallback_steps": 0,
+        "acceptance_rate": null,
+        "acceptance_length": null,
+        "accepted_per_position": []
+      },
+      "reps": [
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 0.000100369, "vision_seconds": 0, "prefill_seconds": 3.436497032, "decode_seconds": 1.703630674, "total_seconds": 5.140496813},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        },
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 0.000102283, "vision_seconds": 0, "prefill_seconds": 3.438767272, "decode_seconds": 1.703621826, "total_seconds": 5.142845628},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        },
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 0.000103966, "vision_seconds": 0, "prefill_seconds": 3.4405806, "decode_seconds": 1.70350521, "total_seconds": 5.144503259},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        }
+      ]
+    },
+    {
+      "label": "pp131072+tg128",
+      "kind": "pp+tg",
+      "n_prompt": 131072,
+      "n_gen": 128,
+      "requested_output_tokens": 129,
+      "prefill_tok_s_mean": 5773.727597,
+      "prefill_tok_s_stddev": 0.7860035282,
+      "decode_output_tok_s_mean": 65.75042169,
+      "decode_output_tok_s_stddev": 0.0001677602973,
+      "decode_engine_tok_s_mean": 65.75042169,
+      "decode_engine_tok_s_stddev": 0.0001677602973,
+      "prepare_seconds_mean": 0.0003766303333,
+      "prepare_seconds_stddev": 5.762938319e-05,
+      "prefill_seconds_mean": 22.7014523,
+      "prefill_seconds_stddev": 0.003090356744,
+      "decode_seconds_mean": 1.946755575,
+      "decode_seconds_stddev": 4.967087309e-06,
+      "total_seconds_mean": 24.6490854,
+      "total_seconds_stddev": 0.003113908422,
+      "workspace_peak_bytes": 535642112,
+      "workspace_allocator_peak_bytes": 535642112,
+      "speculative": {
+        "backend": "none",
+        "enabled": false,
+        "draft_window": 0,
+        "rounds": 0,
+        "drafted_tokens": 0,
+        "accepted_tokens": 0,
+        "fallback_steps": 0,
+        "acceptance_rate": null,
+        "acceptance_length": null,
+        "accepted_per_position": []
+      },
+      "reps": [
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 0.000428288, "vision_seconds": 0, "prefill_seconds": 22.70192424, "decode_seconds": 1.946760059, "total_seconds": 24.64957055},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        },
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 0.00038713, "vision_seconds": 0, "prefill_seconds": 22.69815312, "decode_seconds": 1.946750236, "total_seconds": 24.64575739},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        },
+        {
+          "generated_output_tokens": 129,
+          "decode_output_tokens": 128,
+          "decode_engine_tokens": 128,
+          "timings": {"prepare_seconds": 0.000314473, "vision_seconds": 0, "prefill_seconds": 22.70427954, "decode_seconds": 1.946756431, "total_seconds": 24.65192825},
+          "speculative": {
+            "backend": "none",
+            "enabled": false,
+            "draft_window": 0,
+            "rounds": 0,
+            "drafted_tokens": 0,
+            "accepted_tokens": 0,
+            "fallback_steps": 0,
+            "acceptance_rate": null,
+            "acceptance_length": null,
+            "accepted_per_position": []
+          }
+        }
+      ]
+    }
+  ]
+}

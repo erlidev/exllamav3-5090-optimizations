@@ -1,0 +1,4 @@
+ -- loaded mtp in 3.22 s: draft weights 0.313 GiB, draft KV 0.311 GiB, target weights 12.415 GiB, target KV 4.98 GiB, recurrent 0.71 GiB (history 4), allocated 18.884 GiB
+ -- 3      e2e 161.5 tok/s, tau 2.961 (prompt mean 3.018 ± 0.125 sem), acceptance 0.654  [117 s]
+ -- ctx  32768 (32791 tok, 4 prompts): decode 134.1 tok/s, tau 2.657, peak alloc 19.46 GiB, peak reserved 19.719 GiB, device used after 20.579 GiB
+wrote results/spec/20261006T100638Z_a2a4_upstream_mtp3.json

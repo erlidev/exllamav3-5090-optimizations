@@ -1,0 +1,22 @@
+{
+ "model_dir": "/drafts/Qwen3.8-27B-exl3-SC_4.00bpw_H5_V6",
+ "files": {
+  "workload_ids.txt": 165398,
+  "spec_code.txt": 77,
+  "spec_prose.txt": 74,
+  "spec_reasoning.txt": 128,
+  "spec_code_lru.txt": 99,
+  "spec_code_refactor.txt": 144,
+  "spec_math_proof.txt": 79,
+  "spec_summarize.txt": 780,
+  "spec_explain_tcp.txt": 46,
+  "spec_travel_plan.txt": 51,
+  "spec_json_data.txt": 64,
+  "spec_translate.txt": 99,
+  "spec_logic_puzzle.txt": 116,
+  "ctx32768_0.txt": 32791,
+  "ctx32768_1.txt": 32796,
+  "ctx32768_2.txt": 32798,
+  "ctx32768_3.txt": 32793
+ }
+}

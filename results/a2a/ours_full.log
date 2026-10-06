@@ -1,0 +1,70 @@
+ -- loaded in 3.1 s, warmup 1.1 s
+ -- prefill: 112.0 s
+ -- decode: 13.3 s
+ -- verify_s5: 6.0 s
+ -- decode_bs4: 5.7 s
+ -- decode_bs8: 6.6 s
+ -- generate_mtp: 14.5 s
+ -- generate_plain: 30.9 s
+ -- plain  e2e 83.5 tok/s  [228 s]
+ -- 4      e2e 191.5 tok/s, tau 3.268 (prompt mean 3.387 ± 0.196 sem), acceptance 0.567  [98 s]
+ -- 5      e2e 188.8 tok/s, tau 3.430 (prompt mean 3.609 ± 0.253 sem), acceptance 0.486  [100 s]
+ -- ctx  32768 (32791 tok, 4 prompts): decode 159.0 tok/s, tau 2.783, peak alloc 19.788 GiB, peak reserved 19.938 GiB, device used after 20.804 GiB
+ -- ctx  32768 (32791 tok, 4 prompts): decode 148.8 tok/s, tau 2.850, peak alloc 19.789 GiB, peak reserved 19.938 GiB, device used after 20.804 GiB
+ -- spec: 493.2 s
+
+metric                          median    min - max      spread    unit
+------------------------------  --------  -------------  --------  ---------
+prefill_tok_s@2048              6,742     6,709 - 6,772  0.9%      tok/s
+prefill_tok_s@8192              6,804     6,791 - 6,812  0.3%      tok/s
+prefill_tok_s@32768             5,833     5,830 - 5,850  0.3%      tok/s
+prefill_tok_s@65536             4,812     4,805 - 4,827  0.4%      tok/s
+prefill_tok_s@131072            3,550     3,546 - 3,559  0.4%      tok/s
+decode_bs1_tok_s@0              85.04     84.66 - 85.05  0.5%      tok/s
+decode_bs1_tok_s@4096           84.32     84.31 - 84.33  0.0%      tok/s
+decode_bs1_tok_s@32768          80.14     80.13 - 80.15  0.0%      tok/s
+decode_bs1_tok_s@65536          76.08     76.07 - 76.08  0.0%      tok/s
+decode_bs1_tok_s@131072         69.28     69.27 - 69.28  0.0%      tok/s
+fwd_s5_per_s@0                  75.21     75.20 - 75.24  0.0%      fwd/s
+fwd_s5_per_s@4096               74.42     74.41 - 74.42  0.0%      fwd/s
+fwd_s5_per_s@32768              71.10     70.69 - 71.11  0.6%      fwd/s
+fwd_s5_per_s@131072             61.92     61.92 - 61.93  0.0%      fwd/s
+decode_bs4_tok_s@0              298.4     298.3 - 298.4  0.0%      tok/s
+decode_bs4_tok_s@4096           288.9     288.9 - 289.0  0.0%      tok/s
+decode_bs8_tok_s@0              517.1     515.0 - 520.7  1.1%      tok/s
+decode_bs8_tok_s@4096           491.8     491.7 - 493.4  0.4%      tok/s
+mtp_decode_tok_s[code]          241.4     241.2 - 241.4  0.1%      tok/s
+mtp_ttft_ms[code]               63.20     63.19 - 63.36  0.3%      ms
+mtp_acceptance[code]            0.750     0.750 - 0.750  0.0%      frac
+mtp_decode_tok_s[prose]         131.4     131.4 - 131.4  0.0%      tok/s
+mtp_ttft_ms[prose]              62.95     62.90 - 63.00  0.2%      ms
+mtp_acceptance[prose]           0.292     0.292 - 0.292  0.0%      frac
+mtp_decode_tok_s[reasoning]     230.6     230.6 - 230.6  0.0%      tok/s
+mtp_ttft_ms[reasoning]          67.04     66.98 - 67.05  0.1%      ms
+mtp_acceptance[reasoning]       0.705     0.705 - 0.705  0.0%      frac
+mtp_e2e_tok_s[all]              178.1     178.0 - 178.1  0.0%      tok/s
+plain_decode_tok_s[code]        84.61     84.61 - 84.62  0.0%      tok/s
+plain_ttft_ms[code]             61.48     61.36 - 61.68  0.5%      ms
+plain_decode_tok_s[prose]       84.60     84.44 - 84.62  0.2%      tok/s
+plain_ttft_ms[prose]            61.82     61.33 - 62.08  1.2%      ms
+plain_decode_tok_s[reasoning]   84.55     84.53 - 84.61  0.1%      tok/s
+plain_ttft_ms[reasoning]        65.28     65.17 - 65.46  0.4%      ms
+plain_e2e_tok_s[all]            82.86     82.82 - 82.88  0.1%      tok/s
+spec_e2e_tok_s[plain]           83.49     82.54 - 83.50  1.1%      tok/s
+spec_e2e_tok_s[4]               191.5     191.5 - 191.5  0.0%      tok/s
+spec_tau[4]                     3.27      3.27 - 3.27    0.0%      tok/round
+spec_acceptance[4]              0.567     0.567 - 0.567  0.0%      frac
+spec_e2e_tok_s[5]               188.8     188.7 - 188.8  0.0%      tok/s
+spec_tau[5]                     3.43      3.43 - 3.43    0.0%      tok/round
+spec_acceptance[5]              0.486     0.486 - 0.486  0.0%      frac
+spec_ctx_decode_tok_s@32768[4]  159.0     123.6 - 195.8  45.4%     tok/s
+spec_ctx_tau@32768[4]           2.78      2.78 - 2.78    0.0%      tok/round
+spec_ctx_decode_tok_s@32768[5]  148.8     118.2 - 182.3  43.1%     tok/s
+spec_ctx_tau@32768[5]           2.85      2.85 - 2.85    0.0%      tok/round
+vram_draft_side_gib[4]          0.632     0.632 - 0.632  0.0%      GiB
+vram_draft_side_gib[5]          0.634     0.634 - 0.634  0.0%      GiB
+
+MTP acceptance (all prompts): 0.521   hashes: code=330d9caa12dca5df, prose=a5adcbd7698db26f, reasoning=06b9cd55450803b3
+GPU before: 2557 MHz SM, 51 C, 475.00 W limit | after: 2692 MHz, 63 C, throttle 0x0000000000000004
+timings: {'load_s': 3.06, 'warmup_s': 1.12, 'prefill_s': 112.05, 'decode_s': 13.29, 'verify_s5_s': 5.96, 'decode_bs4_s': 5.69, 'decode_bs8_s': 6.61, 'generate_mtp_s': 14.46, 'generate_plain_s': 30.93, 'spec_s': 493.24, 'total_s': 688.6}
+wrote results/20261006T091659Z_a2a4_ours_full.json
