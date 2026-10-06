@@ -602,3 +602,27 @@ noise), verdict (kept / reverted / neutral), commit.
 - Quick suite vs baseline_v154: decode / S=5 / MTP e2e neutral (+-0.1%), MTP outputs identical.
 - Verdict: kept, default on (EXL3_IGEMM_SHARED=0 exact grouping, EXL3_IGEMM_GROUP=0 off). GPU idle (0%, 35-44 C)
   before each batch; container exl3opt-drafts.
+
+## 2026-10-06 — Apples to apples on turboderp's 4.00 bpw EXL3 vs ninfer NVFP4 (HANDOFF 7b) — see 21
+- Question: speed against ninfer on the same base model (official Qwen3.8-27B), not Swift 4.50. Model
+  `SC_4.00bpw_H5_V6` (MTP head present, mtp_bits 4; vision tower not loaded). No exllamav3 changes; main 401fe8c.
+- Harness: `EXL3OPT_MODEL` already selected the model everywhere (documented now); added `bench/ninfer_corpus.py`
+  (ninfer `--corpus` id files from the bench tokenizer/template: workload, 12 spec prompts, 4 x 32k context prompts),
+  `bench/a2a_batch.sh` (host-side batch: rotating prefill rounds ours / pristine upstream / ninfer, full suites, ninfer
+  decode + spec blocks with `-pg P,511` = 512 outputs, MTP3 `bench spec` at the production cache, ninfer drift block),
+  `bench/a2a_summary.py`. `ninfer-ref:local` had vanished again; rebuilt from refimg/Dockerfile.
+- Batch 09:00-10:22 UTC, GPU idle before each step, 475 W. Prefill (3 rounds, --separate, paired): ours 6,709 / 7,039 /
+  5,906 / 3,568, upstream 3,777 / 3,680 / 3,301 / 2,321, ninfer 12,529 / 11,379 / 9,528 / 5,805 (2k/8k/32k/128k);
+  ninfer/ours 1.87 / 1.62 / 1.61 / 1.63 (same as on Swift, 19). Same-session 4.00 vs Swift 4.50 prefill (2 rounds):
+  Swift -0.8 / -1.2 / -1.2 / -0.9%.
+- Decode bs1 0/32k/128k: ours 85.0 / 80.1 / 69.3, upstream 76.5 / 71.4 / 60.0, ninfer 79.3 / 75.1 / 65.8. MTP4 e2e
+  (12x512): ours 191.5 (tau 3.268), upstream 166.1 (3.246), ninfer 180.5 (3.265); MTP3: 185.7 / 161.5 / 173.0; ninfer
+  MTP3 + --lm-head-draft 183.7; MTP5 ours 188.8. MTP4 @32k: 159.0 / 125.8 / 152.5 (ninfer tau 2.87 vs 2.78); MTP3 @32k
+  159.5 / 134.1 / 143.8 (lm-head-draft 156.2). Plain e2e 83.5 / 75.3 / 78.9. ninfer block 2 reproduced block 1 within
+  0.01%.
+- VRAM at 153,600-token cache + MTP (nvidia-smi peak with a 32k prompt): ours 20.3, upstream 20.6, ninfer 25.6 GiB
+  (ninfer weights 19.40 GiB incl. FP8 embedding; ours 12.42 + 0.31 GiB, embedding in host RAM).
+- Quality: no bf16 on the host -> no KL run; turboderp's card: SC 4.00 H5 KL 0.0062 / PPL 1.3424, NVFP4 (unsloth)
+  0.0092 / 1.3458 (bf16 1.3333).
+- Verdict: on the same model class ours beats ninfer by 4-7% at every decode-side metric at equal acceptance (11% for
+  MTP3 at 32k), and trails by 1.6x in prefill (FP4 MLP + 8-bit implementation gap, 19).

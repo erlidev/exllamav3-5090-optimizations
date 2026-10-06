@@ -54,6 +54,25 @@ each length separate, 3 + 3 rounds in both orders, vs `EXL3_IGEMM_GROUP=0` (= be
 5,786 / 3,520 reproduce the § row within 0.7%): +0.5…0.6 / +1.7…1.9 / +1.5…1.6 / +0.9…1.0%. Not bit-identical (KL vs
 FP16 3.05e-3 vs 3.01e-3, within the realization spread, see 20 §3).
 
+**Apples to apples on the same base model (21, 2026-10-06).** turboderp's official Qwen3.8-27B EXL3 `SC_4.00bpw_H5_V6`
+(has an MTP head) vs ninfer NVFP4, one session, alternating; upstream = pristine v1.5.4 on the same 4.00 bpw model
+(`docs/research/21-apples-to-apples-4bpw.md`, `results/a2a/`, `results/*_a2a4_*.json`):
+
+| Metric (4.00 bpw unless noted) | Upstream v1.5.4 | Ours | Ours, Swift 4.50 | ninfer NVFP4 |
+|---|---|---|---|---|
+| Prefill 2k / 8k / 32k / 128k | 3,777 / 3,680 / 3,301 / 2,321 | **6,709 / 7,039 / 5,906 / 3,568** | 6,661 / 6,997 / 5,877 / 3,553 | 12,529 / 11,379 / 9,528 / 5,805 |
+| Decode bs1 ctx 0 / 32k / 128k | 76.5 / 71.4 / 60.0 | **85.0 / 80.1 / 69.3** | 78.6 / 74.3 / 64.9 | 79.3 / 75.1 / 65.8 |
+| MTP4 e2e 12 × 512 (τ) | 166.1 (3.25) | **191.5** (3.27) | 184.1 (3.29) | 180.5 (3.27); MTP3 + lm-head-draft 183.7 |
+| MTP3 e2e (τ) | 161.5 (2.96) | **185.7** (2.97) | — | 173.0 (3.02) |
+| MTP4 @32k (τ) | 125.8 (2.76) | **159.0** (2.78) | 148.8 (2.72) | 152.5 (2.87) |
+| Plain e2e | 75.3 | **83.5** | 77.2 | 78.9 |
+| Device peak, 153,600-token cache + MTP (GiB) | 20.6 | **20.3** | — | 25.6 |
+
+ninfer prefill is 1.61–1.63× ours at 8k–128k (1.87× at 2k), the same as on Swift. Every decode-side metric is 4–7%
+faster on ours at equal acceptance (11% for MTP3 at 32k); ninfer reads 19.4 GiB of weights per token against our
+12.4 GiB. KV formats differ (ours int8 per-32 vs ninfer FP8 per-row-256, both ~35 KB per token). Quality (turboderp's card, vs bf16): SC 4.00 bpw KL 0.0062 / PPL 1.3424 vs
+NVFP4 (unsloth) 0.0092 / 1.3458; ninfer additionally quantizes activations (W4A4 MLPs).
+
 Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the fastest draft length at short context
 (+0.4%), MTP4 wins at 32k. The old table's "upstream" column was v1.5.3 measured with the legacy `batch_shape` decode
 (e.g. decode 73.3 / 66.6 / 53.8); `EXL3OPT_DECODE_PATH=legacy` reproduces that method.
@@ -157,7 +176,7 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
    - Don't add other model architectures yet (MoE, Qwen4).
    - Deploy to TabbyAPI only at the very end of the optimizations.
    - Don't raise the power limit.
-   - For an apples-to-apples comparison with ninfer, benchmark turboderp's official 4.00 bpw quant: branch `SC_4.00bpw_H5_V6`, with a quantized vision tower. It is on the host at `/opt/models/exl3opt/Qwen3.8-27B-exl3-SC_4.00bpw_H5_V6` (`/drafts/...` in the `exl3opt-drafts` container). Swift-1.5 4.50 bpw stays the main test model.
+   - For an apples-to-apples comparison with ninfer, benchmark turboderp's official 4.00 bpw quant: branch `SC_4.00bpw_H5_V6`, with a quantized vision tower. It is on the host at `/opt/models/exl3opt/Qwen3.8-27B-exl3-SC_4.00bpw_H5_V6` (`/drafts/...` in the `exl3opt-drafts` container). Swift-1.5 4.50 bpw stays the main test model. **Done 2026-10-06:** see 21 and the apples-to-apples table above (`EXL3OPT_MODEL=<dir>` selects it in the harness).
 8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
 9. **Non-code levers, user's call:**
    - Raise the power limit from 475 W toward 575 W; prefill is power-bound (18 §3: the cap costs the GEMMs ~3% clock

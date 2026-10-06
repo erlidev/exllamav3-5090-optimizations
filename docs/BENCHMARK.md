@@ -63,6 +63,10 @@ Files: `bench/model.py` (loading via `exllamav3.model_init.init`, workload text,
 `prompts.json` = code / prose / reasoning chat prompts).
 
 ## Model setup
+**Alternate model:** `EXL3OPT_MODEL=<dir>` replaces the default test model for every bench entry point (`run`, `spec`,
+`prefill_ab`, `mtp_profile`, ...; recorded as `model.model_dir` and in `env`). The default stays Swift-1.5 4.50 bpw.
+Example (21): `EXL3OPT_MODEL=/drafts/Qwen3.8-27B-exl3-SC_4.00bpw_H5_V6` in the `exl3opt-drafts` container. The
+correctness reference is per model (only valid for the default).
 `model_init.init` with `-cq 8,8 -chunk_size 2048 --mtp -ndt 4` (+ `model.warmup()` timed separately); the
 vision component is never instantiated. `PYTORCH_CUDA_ALLOC_CONF=backend:cudaMallocAsync` is set by default to
 mirror TabbyAPI's `cuda_malloc_async: true` (`EXL3OPT_ALLOC=native` opts out). Quick: cache 40960 tokens,
@@ -358,3 +362,15 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
   (experiment: shared basis of the last sibling instead of the first; numerics noise baseline).
 - `nsys_ops.py` attributes the grouped attention kernels (launched by the module, outside any Linear range) to
   `qkv_proj:*`.
+
+## Apples-to-apples vs ninfer (21-apples-to-apples-4bpw)
+- `EXL3OPT_MODEL=... python -m bench.ninfer_corpus --out DIR [--ctx 32768] [--ctx-prompts 4]`: writes ninfer_bench
+  `--corpus` id files from the bench model's tokenizer/template: `workload_ids.txt` (prefill), `spec_<name>.txt` (the 12
+  `bench spec` prompts), `ctx<L>_<i>.txt` (context-sweep prompts) and `manifest.json` (token counts for `-pg P,G`).
+- `bench/a2a_batch.sh` (runs on the server **host**, detached; `STAGES`, `ROUNDS`, `MODEL`): prefill rounds rotating
+  ours / pristine upstream (`results/scratch/up154`) / ninfer (`prefill_ab --separate` vs `ninfer_bench -p`), full suites
+  ours and upstream, ninfer decode (tg128, pp32k/128k+tg128) and spec blocks (12 prompts x `-pg P,511` = 512 outputs,
+  plain / MTP4 / MTP3 / MTP3 + `--lm-head-draft`; 4 x 32k prompts x 384 outputs), `bench spec` MTP3 for ours and
+  upstream, a second ninfer block as a drift check; nvidia-smi log at 1 Hz. Output: `results/a2a/`.
+- `python bench/a2a_summary.py results/a2a --ours-full F --up-full F --ours-mtp3 F --up-mtp3 F [--json OUT]` (local):
+  ninfer results mapped onto our metric names / definitions (see its docstring), prefill medians and paired ratios.
