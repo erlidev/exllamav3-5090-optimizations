@@ -26,10 +26,10 @@ within 0.5%.
 
 | Metric | Upstream v1.5.4 | Now | ninfer NVFP4 |
 |---|---|---|---|
-| Prefill 2k | 3,817 | **6,661** (+75%) | 12,524 |
-| Prefill 8k | 3,664 | **6,881** (+88%) § | 11,599 |
-| Prefill 32k | 3,277 | **5,789** (+77%) § | 9,713 |
-| Prefill 128k | 2,311 | **3,521** (+52%) § | 5,865 |
+| Prefill 2k | 3,817 | **6,661** (+75%) ¶ | 12,524 |
+| Prefill 8k | 3,664 | **6,997** (+91%) ¶ | 11,599 |
+| Prefill 32k | 3,277 | **5,877** (+79%) ¶ | 9,713 |
+| Prefill 128k | 2,311 | **3,553** (+54%) ¶ | 5,865 |
 | Decode bs1, ctx 0 | 71.7 | **78.6** (+9.5%) | 79.3 (short) |
 | Decode bs1, 32k | 67.2 | **74.3** (+10.6%) | 75.2 |
 | Decode bs1, 128k | 57.2 | **64.9** (+13.5%) | — |
@@ -48,6 +48,11 @@ match the baseline row within 0.3%). Generator TTFT at 16.5k / 40k prompts: 2.87
 § After 18 (prefill attention v2, 2026-10-05): `results/prefill_ab/r18_pfv2_ab.jsonl`, ABAB v1 / v2 / Triton, each length
 separate, 3 rounds: v2 vs v1 −0.1 / +0.5 / +1.4 / +3.4% at 2k / 8k / 32k / 128k (v1 medians 6,628 / 6,849 / 5,708 / 3,404
 reproduce the ‡ row within 0.5%). Bit-identical outputs.
+
+¶ After 20 (grouped INT8 GEMMs + shared activation quantization, 2026-10-06): `results/prefill_ab/r20_grp_ab*.jsonl`,
+each length separate, 3 + 3 rounds in both orders, vs `EXL3_IGEMM_GROUP=0` (= before, whose medians 6,616 / 6,882 /
+5,786 / 3,520 reproduce the § row within 0.7%): +0.5…0.6 / +1.7…1.9 / +1.5…1.6 / +0.9…1.0%. Not bit-identical (KL vs
+FP16 3.05e-3 vs 3.01e-3, within the realization spread, see 20 §3).
 
 Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the fastest draft length at short context
 (+0.4%), MTP4 wins at 32k. The old table's "upstream" column was v1.5.3 measured with the legacy `batch_shape` decode
@@ -84,12 +89,22 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
   cross-warp softmax. **Bit-identical** to the v1 kernel at every split count; kernel −4…−7%; prefill +3.4% at 128k,
   +1.4% at 32k. Disable: `EXL3_QATTN_PF_V2=0` (v1; `EXL3_QATTN_PREFILL=0` = Triton as before).
 
+- **Grouped INT8 GEMMs + shared activation quantization, 20:** `igemm_grp` runs sibling projections as one launch
+  (bit-identical per segment to the v1 kernel); MLP gate/up share one activation quantization (gate's basis, up's
+  weights premultiplied along K at rebuild: `reconstruct_int8h` kmix) and run as one GEMM with SwiGLU in the epilogue
+  (no `act_mul`); attention q/k/v share one operand and one launch; GDN qkv/z stay separate (grouping saves no tile
+  waves there; rule keyed on SM count). Prefill +1.8% 8k / +1.6% 32k / +1.0% 128k / +0.6% 2k; KL vs FP16 3.05e-3 vs
+  3.01e-3 (top-1 0.9851 vs 0.9846, ΔPPL +0.25% vs +0.31%), within the spread of equivalent realizations. Peak +3 MB.
+  Disable: `EXL3_IGEMM_SHARED=0` (exact grouping, bit-identical to before), `EXL3_IGEMM_GROUP=0` (off, bit-identical).
+
 **Rejected:**
 - FP8 activations: KL ≈ 0.05.
 - Chunk 4096: user prefers 2048.
 - The l9 partial-INT8 policy: model-specific.
 - Weight caching: a bad VRAM tradeoff. The opt-in code (`EXL3_PREFILL_INT8_WCACHE_GB`) was removed on 2026-10-05.
 - The `sm_120a` build target: nothing needs it.
+- 128 × 256 INT8 GEMM tiles (20 §1): with per-128-K block scales a 64 × 64 warp tile needs 256 registers, and the
+  sub-tiled versions run 2–6% below 128 × 128 on plain GEMMs. Only the single-A SwiGLU tile uses 128 × 256.
 
 ## Next-session queue, in order
 1. ~~**Update to upstream v1.5.4.**~~ **Done 2026-10-04** (vendor commit `5682512`, see `docs/research/09-rebase-1.5.4.md`). Bit-exact logits, no regressions. The correctness reference was regenerated because of upstream's new short-prompt GEMM tiles; the old one is in `results/reference/pre154/`.
@@ -129,7 +144,11 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
    [−0.5, −0.1] at 2k and −0.8% at 8k vs qattn (4 rounds, `results/prefill_ab/r18_item7_short_ab.jsonl`) and further
    behind at longer contexts. There is no crossover, so qattn stays on at all lengths and needs no gating.
 7a. **Prefill gap closing (from 19, ranked).** About 1.65× behind ninfer at 32k. ~52 ms per chunk of that comes from ninfer's FP4 MLP and can't be closed within our KL budget; the other ~119 ms is closable implementation work.
-   1. 8-bit GEMM efficiency: 128×256 tiles, and sibling GEMMs merged through shared activation quantization. Est. +3–6% at every length.
+   1. ~~8-bit GEMM efficiency~~ **Done 2026-10-06** (`docs/research/20-int8-gemm-efficiency.md`): grouped sibling GEMMs
+      + shared activation quantization + single-A SwiGLU epilogue, +1.8% 8k / +1.6% 32k / +1.0% 128k / +0.6% 2k (below the
+      +3–6% estimate). The power cap took ~half: the SM clock fell 2.4% at 32k. 128 × 256 tiles were rejected (registers,
+      see Rejected). Follow-up: 2-CTA clusters with TMA multicast of the shared tile, which would give the 128 × 256
+      L2 saving with 128 × 128 register tiles.
    2. Attention rework: 128 query rows per block (bit-exact); q quantized to a single int8 (needs a numerics study). Est. +5% at 32k, +13% at 128k.
    3. Elementwise fusions for the INT8 path: SwiGLU epilogue, norm plus quant, residual into down/o, rope. Est. +3%.
    4. Weight rebuild streamed into the GEMM through L2. Est. +3.5% at 2k, about +1% elsewhere.

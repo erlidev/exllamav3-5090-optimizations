@@ -569,3 +569,36 @@ noise), verdict (kept / reverted / neutral), commit.
   norm->quant, residual epilogue) ~+3%; rebuild->GEMM via L2 ~+1% (+3.5% at 2k); GDN glue +0.5%. Total est.
   +13/+12.5/+15/+18% at 2k/8k/32k/128k (-> ~7.5k/7.7k/6.6k/4.2k), ~1.4-1.65x to ninfer would remain.
 - No exllamav3 code changed. GPU idle (0%, 35-44 C) before every run; container exl3opt-drafts. Data: results/r19/.
+
+## 2026-10-06 — 8-bit prefill GEMM efficiency (HANDOFF 7a.1): tiles, grouped siblings, shared quant — see 20
+- Hypothesis (19 #2): 128x256 CTA tiles (-25% L2->smem bytes/MAC) + sibling GEMMs merged through one activation
+  quantization (gate/up with SwiGLU epilogue, q/k/v, GDN qkv/z): est. +3-6% prefill.
+- Built `igemm_grp` (igemm_tma.cu): up to 4 segments per launch (own A/B maps, scales, output, runtime epilogue incl.
+  single-A SwiGLU in registers), 6 tile configs; bit-identical to v1 per segment (igemm_grp_test: all configs/shapes/
+  epilogues exact). `int8_quant_act_multi` (x read once, one operand per suh; exact). `reconstruct_int8h` kmix: K-side
+  H diag(suh_s/suh_ref) H in packed fp16 for weights consuming a sibling's activation basis.
+- 128x256: a 64x64 warp tile needs 256 regs for int32 block partials + fp32 totals -> only as sequential sub-tiles
+  (2x4 warps 2x(64x32), or 4x2 warps with A in registers). Spills 8-128 B; plain GEMMs 2-6% below 128x128 (gate/up
+  436 vs 465 TOPS) at a 4-8% higher SM clock at the same 475 W -> IPC-limited, not power. 2x48 KB stages: 317 (spills).
+  128B swizzle with 64-byte TMA boxes overflowed smem (TMA writes 128-byte rows) -> 64B swizzle as v1. Deferred
+  promotion (PIPE): neutral. Grouped kernel with dynamically indexed param fields was 2% slow -> compile-time selects.
+- Kept configs: single projections stay v1; plain groups g0 (128x128); single-A SwiGLU g2 (128x256): 451 vs 428 TOPS-
+  equivalent for gate+up GEMMs + silu_mul (+5.3%). Groups: attn qkv 447 vs 436 (+2.5%), GDN qkv+z 445 vs 444.
+- Shared quant on real layers (shared_quant_test): rel. RMS vs FP16 0.00843 vs 0.00841 own-operand (up), fold exact in
+  fp32 (4e-7); rebuild with kmix 153 vs 103 us (fp32 pass 185, first version 212).
+- nsys 8k (+8 chunks): shared(all groups) span -1.6% (act_mul gone, gate/up GEMM+act_mul -4.4%, quant halved, rebuild
+  +0.6 units); exact grouping +0.4%; GDN qkv/z grouping +1.5% on those ops -> rule `_group_saves_waves` (group plain
+  siblings only if one launch saves 128x128 tile waves, SM count): attn qkv yes (11 vs 12), GDN no (13 vs 13).
+- First ABAB (GDN grouped too) round 1: -1.5/+0.2/-0.1/-0.1% -> stopped, profiled (above), rule added.
+- Final ABAB (prefill_ab --separate, 2 reps, 3+3 rounds, both orders; r20_grp_ab*.jsonl) vs EXL3_IGEMM_GROUP=0:
+  +0.5/+1.7/+1.6/+0.9% and +0.6/+1.9/+1.5/+1.0% at 2k/8k/32k/128k; exact grouping (EXL3_IGEMM_SHARED=0) -0.2..-0.1%.
+  Peak alloc 19.417 -> 19.420 GB.
+- Numerics (int8_eval 4x2048 vs FP16): before 3.01e-3/top1 0.9846/dPPL +0.31%; default 3.05e-3/0.9851/+0.25%;
+  last-sibling basis 3.06e-3/0.9858/+0.33%; first build (GDN shared) 3.10e-3 and 3.04e-3 -> within the spread of
+  equivalent realizations. chunk_numerics int8-ab 8k+2048: 3.71e-3/0.980 vs 3.66e-3/0.9775. EXL3_IGEMM_SHARED=0 and
+  EXL3_IGEMM_GROUP=0: chunk_numerics 16k bit-exact vs a reference from the pre-20 tree. correctness --strict PASS.
+- clock_probe 32k: +1.8% tok/s, time-weighted SM clock 2,456 -> 2,398 MHz (MLP segment 2,380 -> 2,200, attention
+  2,688 -> 2,610): the fused GEMM spends more of the 475 W budget; ~+4% at equal clock.
+- Quick suite vs baseline_v154: decode / S=5 / MTP e2e neutral (+-0.1%), MTP outputs identical.
+- Verdict: kept, default on (EXL3_IGEMM_SHARED=0 exact grouping, EXL3_IGEMM_GROUP=0 off). GPU idle (0%, 35-44 C)
+  before each batch; container exl3opt-drafts.

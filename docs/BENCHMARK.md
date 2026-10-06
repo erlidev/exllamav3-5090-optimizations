@@ -341,3 +341,20 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
   fake-quantized before the qattn kernel (numerics screening only).
 - `bench/mma_rate.cu [seconds]`: adds NVFP4 / FP4 MMA kinds and, with a duration, sustained NVML power and pJ/op
   (`-DRANDOM=1` = random operand bits).
+
+## INT8 GEMM efficiency tools (20-int8-gemm-efficiency)
+- `python -m bench.igemm_grp_test [--m 2048,1500,256] [--cfgs 0,...,5] [--sustain 2] [--no-time] [--no-check]`: grouped
+  INT8 GEMM v2 (`igemm_grp`): exact equality vs the v1 kernel for every tile configuration / shape / epilogue, sibling
+  groups as one launch vs separate v1 calls, single-A SwiGLU vs two GEMMs + `silu_mul`, `int8_quant_act_multi` vs
+  separate quantizations; then sustained TOPS per configuration with nvidia-smi clock / power (`*_smi`).
+- `python -m bench.shared_quant_test`: shared activation quantization on real sibling layers: relative RMS error of
+  the shared path (one operand in the first sibling's basis + K-mixed weights) vs the per-projection path, both vs the
+  FP16 product; fp32 check of the fold; rebuild time with / without the K-side mix.
+- `bash bench/prefill_ab_sep.sh OUT LENGTHS REPS ROUNDS "envA" "envB" ...`: like `prefill_ab.sh` but each length is
+  its own prefill (`--separate`), GPU temperature logged per process; `"-"` = no extra env.
+- Toggles: `EXL3_IGEMM_GROUP=0` (no sibling grouping: per-projection quantization + v1 GEMMs, i.e. the pre-20 path,
+  bit-identical to it), `EXL3_IGEMM_SHARED=0` (exact grouping only: bit-identical to `EXL3_IGEMM_GROUP=0`),
+  `EXL3_IGEMM_GRP_CFG=N` (force a tile configuration of the grouped kernel), `EXL3_IGEMM_SHARED_REF=last`
+  (experiment: shared basis of the last sibling instead of the first; numerics noise baseline).
+- `nsys_ops.py` attributes the grouped attention kernels (launched by the module, outside any Linear range) to
+  `qkv_proj:*`.
