@@ -1,0 +1,182 @@
+[
+ {
+  "mode": "prefill",
+  "ctx": 2048,
+  "qlen": 2048,
+  "heads": 24,
+  "kv_heads": 4,
+  "hd": 256,
+  "new_err_max": 0.001566171646118164,
+  "new_err_mean": 8.091570634860545e-05,
+  "ref_absmean": 0.26655837893486023,
+  "new_us": 392.25199818611145,
+  "new_tflops": 131.45828093789368,
+  "v2_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3q8row_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "splits": 1,
+  "v3q8row_err_mean": 0.0033394969068467617,
+  "v3q8row_err_max": 0.14422619342803955,
+  "v3q8g32_err_mean": 0.0025914309080690145,
+  "v3q8g32_err_max": 0.0821847915649414,
+  "v1_us": 421.16498947143555,
+  "v2_us": 392.9769992828369,
+  "v3_us": 421.5394854545593,
+  "v3q8row_us": 373.414009809494,
+  "v3q8g32_us": 388.8145089149475,
+  "v2_speedup": 1.071729363906896,
+  "v3_speedup": 0.9991115992782504,
+  "v3q8row_speedup": 1.1278767759310981,
+  "v3q8g32_speedup": 1.08320286361424
+ },
+ {
+  "mode": "prefill",
+  "ctx": 8192,
+  "qlen": 2048,
+  "heads": 24,
+  "kv_heads": 4,
+  "hd": 256,
+  "new_err_max": 0.0014324188232421875,
+  "new_err_mean": 4.674870797316544e-05,
+  "ref_absmean": 0.1538631170988083,
+  "new_us": 1962.8064632415771,
+  "new_tflops": 183.81966100322208,
+  "v2_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3q8row_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "splits": 2,
+  "v3q8row_err_mean": 0.0022363206371665,
+  "v3q8row_err_max": 0.10890328884124756,
+  "v3q8g32_err_mean": 0.0017298199236392975,
+  "v3q8g32_err_max": 0.06620776653289795,
+  "v1_us": 2136.406421661377,
+  "v2_us": 2118.0005073547363,
+  "v3_us": 2019.1113948822021,
+  "v3q8row_us": 1722.8444814682007,
+  "v3q8g32_us": 1793.2339906692505,
+  "v2_speedup": 1.008690231301988,
+  "v3_speedup": 1.0580923999916398,
+  "v3q8row_speedup": 1.24004600800691,
+  "v3q8g32_speedup": 1.1913706927136996
+ },
+ {
+  "mode": "prefill",
+  "ctx": 32768,
+  "qlen": 2048,
+  "heads": 24,
+  "kv_heads": 4,
+  "hd": 256,
+  "new_err_max": 0.0014586448669433594,
+  "new_err_mean": 3.727674629772082e-05,
+  "ref_absmean": 0.12160281836986542,
+  "new_us": 8070.516586303711,
+  "new_tflops": 197.97406805996906,
+  "v2_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3q8row_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "splits": 2,
+  "v3q8row_err_mean": 0.0019362609600648284,
+  "v3q8row_err_max": 0.08312439918518066,
+  "v3q8g32_err_mean": 0.0014917105436325073,
+  "v3q8g32_err_max": 0.06582701206207275,
+  "v1_us": 9853.235244750977,
+  "v2_us": 9273.19049835205,
+  "v3_us": 8160.234451293945,
+  "v3q8row_us": 6938.576221466064,
+  "v3q8g32_us": 7259.586811065674,
+  "v2_speedup": 1.0625507204345694,
+  "v3_speedup": 1.20746962646258,
+  "v3q8row_speedup": 1.420065865136388,
+  "v3q8g32_speedup": 1.3572721838289536
+ },
+ {
+  "mode": "prefill",
+  "ctx": 131072,
+  "qlen": 2048,
+  "heads": 24,
+  "kv_heads": 4,
+  "hd": 256,
+  "new_err_max": 0.00154876708984375,
+  "new_err_mean": 2.365339605603367e-05,
+  "ref_absmean": 0.07479294389486313,
+  "new_us": 32496.196746826172,
+  "new_tflops": 201.4252737304494,
+  "v2_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "v3q8row_bitexact": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "splits": 2,
+  "v3q8row_err_mean": 0.0012460736325010657,
+  "v3q8row_err_max": 0.07906627655029297,
+  "v3q8g32_err_mean": 0.0009645735844969749,
+  "v3q8g32_err_max": 0.07340049743652344,
+  "v1_us": 40056.32400512695,
+  "v2_us": 37566.44058227539,
+  "v3_us": 32876.182556152344,
+  "v3q8row_us": 27772.76039123535,
+  "v3q8g32_us": 29166.42189025879,
+  "v2_speedup": 1.06627946071703,
+  "v3_speedup": 1.2183994883442129,
+  "v3q8row_speedup": 1.4422881788073216,
+  "v3q8g32_speedup": 1.3733712059656262
+ }
+]
