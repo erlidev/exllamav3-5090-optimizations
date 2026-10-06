@@ -1,0 +1,27 @@
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 38
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --save results/r20/main_cn16k.pt
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true}
++ python -m bench.int8_eval --policies all --tag r20-main
+  window 0 done (1 s)
+  window 40000 done (2 s)
+  window 80000 done (3 s)
+  window 120000 done (4 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.01e-03   0.0316   0.1310  0.9846   2.8030  +0.309
+wrote /workspace/results/numerics/20261006T042138Z_int8_eval_r20-main.json
++ python -m bench.igemm_test --m 2048 --cfgs 0 --sustain 2 --no-time
+mlp.gate/up      M= 2048 cfg0: max rel err 6.18e-06  f16==half(f32) True  add exact True  OK
+swiglu M= 2048 lim=0.0 cfg3: covered True bit-identical True
+swiglu M= 2048 lim=0.0 cfg4: covered True bit-identical True
+swiglu M= 2048 lim=8.0 cfg3: covered True bit-identical True
+swiglu M= 2048 lim=8.0 cfg4: covered True bit-identical True
+mlp.down         M= 2048 cfg0: max rel err 7.52e-06  f16==half(f32) True  add exact True  OK
+gdn.qkv          M= 2048 cfg0: max rel err 5.10e-06  f16==half(f32) True  add exact True  OK
+gdn.z            M= 2048 cfg0: max rel err 5.12e-06  f16==half(f32) True  add exact True  OK
+gdn.out/attn.o   M= 2048 cfg0: max rel err 6.34e-06  f16==half(f32) True  add exact True  OK
+attn.q           M= 2048 cfg0: max rel err 5.05e-06  f16==half(f32) True  add exact True  OK
+attn.k/v         M= 2048 cfg0: max rel err 5.14e-06  f16==half(f32) True  add exact True  OK
+CORRECTNESS PASS

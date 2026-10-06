@@ -1,0 +1,42 @@
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 36
++ EXL3_IGEMM_SHARED=0
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --against results/r20/main_cn16k.pt
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ EXL3_IGEMM_GROUP=0
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --against results/r20/main_cn16k.pt
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --against results/r20/main_cn16k.pt
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": false, "mean_kl": 0.0003762696869671345, "max_kl": 0.00694364495575428, "top1": 0.99609375, "max_abs_dlogit": 0.5625}}
++ python -m bench.int8_eval --policies all --tag r20-shared
+  window 0 done (1 s)
+  window 40000 done (2 s)
+  window 80000 done (3 s)
+  window 120000 done (4 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.10e-03   0.0345   0.2688  0.9841   2.7952  +0.031
+wrote /workspace/results/numerics/20261006T042555Z_int8_eval_r20-shared.json
++ EXL3_IGEMM_SHARED=0
++ python -m bench.int8_eval --policies all --tag r20-exactgrp
+  window 0 done (1 s)
+  window 40000 done (2 s)
+  window 80000 done (3 s)
+  window 120000 done (4 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.01e-03   0.0316   0.1310  0.9846   2.8030  +0.309
+wrote /workspace/results/numerics/20261006T042603Z_int8_eval_r20-exactgrp.json
++ python -m bench correctness --strict --tag r20-shared
+segment    pos    bit-exact    top1    mean KL    max KL    max|dlogit|    PPL     dPPL
+---------  -----  -----------  ------  ---------  --------  -------------  ------  -------
+prefill    2048   yes          1.0000  0.00e+00   0.00e+00  0.0000         3.1781  +0.000%
+decode     128    yes          1.0000  0.00e+00   0.00e+00  0.0000         2.6916  -0.000%
+verify     160    yes          1.0000  0.00e+00   0.00e+00  0.0000         2.6951  +0.000%
+  gen mtp:code         identical (128 tokens)
+  gen mtp:prose        identical (128 tokens)
+  gen plain:code       identical (128 tokens)
+correctness: PASS (strict)
+wrote results/correctness/20261006T042617Z_r20-shared.json (14 s)

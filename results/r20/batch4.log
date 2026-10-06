@@ -1,0 +1,81 @@
++ bash bench/prefill_ab_sep.sh results/prefill_ab/r20_grp_ab2.jsonl 2048,8192,32768,131072 2 3 - EXL3_IGEMM_GROUP=0
++ :
++ for r in 1 2
++ for e in EXL3_IGEMM_GROUP=0 EXL3_IGEMM_GROUP=1
++ env EXL3_IGEMM_GROUP=0 python -m bench.clock_probe --length 32768 --tag EXL3_IGEMM_GROUP=0
++ grep CLOCKPROBE
++ for e in EXL3_IGEMM_GROUP=0 EXL3_IGEMM_GROUP=1
++ env EXL3_IGEMM_GROUP=1 python -m bench.clock_probe --length 32768 --tag EXL3_IGEMM_GROUP=1
++ grep CLOCKPROBE
++ for r in 1 2
++ for e in EXL3_IGEMM_GROUP=0 EXL3_IGEMM_GROUP=1
++ grep CLOCKPROBE
++ env EXL3_IGEMM_GROUP=0 python -m bench.clock_probe --length 32768 --tag EXL3_IGEMM_GROUP=0
++ for e in EXL3_IGEMM_GROUP=0 EXL3_IGEMM_GROUP=1
++ env EXL3_IGEMM_GROUP=1 python -m bench.clock_probe --length 32768 --tag EXL3_IGEMM_GROUP=1
++ grep CLOCKPROBE
++ python -m bench.igemm_grp_test --m 2048 --no-check --sustain 2
++ grep '^{'
++ python -m bench run --suite quick --tag r20-final --compare results/baseline_v154.json
+ -- loaded in 3.2 s, warmup 0.9 s
+ -- prefill: 18.2 s
+ -- decode: 8.2 s
+ -- verify_s5: 4.5 s
+ -- generate_mtp: 14.4 s
+
+metric                       median    min - max      spread    unit
+---------------------------  --------  -------------  --------  ------
+prefill_tok_s@2048           6,678     6,659 - 6,697  0.6%      tok/s
+prefill_tok_s@8192           6,777     6,771 - 6,778  0.1%      tok/s
+prefill_tok_s@32768          5,829     5,829 - 5,829  0.0%      tok/s
+decode_bs1_tok_s@0           78.53     78.31 - 78.55  0.3%      tok/s
+decode_bs1_tok_s@4096        77.87     77.87 - 77.89  0.0%      tok/s
+decode_bs1_tok_s@32768       74.28     74.28 - 74.30  0.0%      tok/s
+fwd_s5_per_s@0               70.99     70.94 - 71.00  0.1%      fwd/s
+fwd_s5_per_s@4096            70.25     70.23 - 70.26  0.0%      fwd/s
+fwd_s5_per_s@32768           67.35     67.33 - 67.37  0.1%      fwd/s
+mtp_decode_tok_s[code]       216.8     216.3 - 217.1  0.3%      tok/s
+mtp_ttft_ms[code]            64.63     64.61 - 64.74  0.2%      ms
+mtp_acceptance[code]         0.691     0.691 - 0.691  0.0%      frac
+mtp_decode_tok_s[prose]      149.4     149.4 - 149.4  0.0%      tok/s
+mtp_ttft_ms[prose]           64.30     64.29 - 64.55  0.4%      ms
+mtp_acceptance[prose]        0.396     0.396 - 0.396  0.0%      frac
+mtp_decode_tok_s[reasoning]  220.3     220.3 - 220.3  0.0%      tok/s
+mtp_ttft_ms[reasoning]       67.89     67.86 - 68.16  0.4%      ms
+mtp_acceptance[reasoning]    0.705     0.705 - 0.705  0.0%      frac
+mtp_e2e_tok_s[all]           180.5     180.4 - 180.6  0.1%      tok/s
+
+MTP acceptance (all prompts): 0.571   hashes: code=c9e02b8432729e48, prose=e502b034d5eacade, reasoning=d50b7377e047f6ac
+GPU before: 2820 MHz SM, 52 C, 475.00 W limit | after: 2677 MHz, 62 C, throttle 0x0000000000000004
+timings: {'load_s': 3.22, 'warmup_s': 0.9, 'prefill_s': 18.22, 'decode_s': 8.15, 'verify_s5_s': 4.52, 'generate_mtp_s': 14.43, 'total_s': 51.6}
+wrote results/20261006T051520Z_r20-final.json
+
+vs results/baseline_v154.json:
+metric                       base    new    delta    noise    verdict
+---------------------------  ------  -----  -------  -------  ---------
+prefill_tok_s@2048           6,697   6,678  -0.29%   ±1.8%    ~ neutral
+prefill_tok_s@8192           6,360   6,777  +6.56%   ±2.0%    + BETTER
+prefill_tok_s@32768          5,360   5,829  +8.74%   ±1.8%    + BETTER
+decode_bs1_tok_s@0           78.55   78.53  -0.02%   ±0.5%    ~ neutral
+decode_bs1_tok_s@4096        77.92   77.87  -0.06%   ±0.5%    ~ neutral
+decode_bs1_tok_s@32768       74.28   74.28  +0.00%   ±0.5%    ~ neutral
+fwd_s5_per_s@0               70.92   70.99  +0.11%   ±0.5%    ~ neutral
+fwd_s5_per_s@4096            70.17   70.25  +0.11%   ±0.5%    ~ neutral
+fwd_s5_per_s@32768           67.29   67.35  +0.09%   ±0.5%    ~ neutral
+mtp_decode_tok_s[code]       216.9   216.8  -0.03%   ±0.5%    ~ neutral
+mtp_ttft_ms[code]            64.76   64.63  -0.20%   ±0.5%    ~ neutral
+mtp_acceptance[code]         0.691   0.691  +0.00%   ±0.5%    ~ neutral
+mtp_decode_tok_s[prose]      149.2   149.4  +0.14%   ±0.5%    ~ neutral
+mtp_ttft_ms[prose]           64.80   64.30  -0.77%   ±0.5%    + BETTER
+mtp_acceptance[prose]        0.396   0.396  +0.00%   ±0.5%    ~ neutral
+mtp_decode_tok_s[reasoning]  220.0   220.3  +0.14%   ±0.5%    ~ neutral
+mtp_ttft_ms[reasoning]       68.39   67.89  -0.73%   ±0.5%    + BETTER
+mtp_acceptance[reasoning]    0.705   0.705  +0.00%   ±0.5%    ~ neutral
+mtp_e2e_tok_s[all]           180.3   180.5  +0.10%   ±0.5%    ~ neutral
+
+Greedy MTP output vs base:
+  code: identical output tokens
+  prose: identical output tokens
+  reasoning: identical output tokens
++ echo BATCH4DONE
+BATCH4DONE

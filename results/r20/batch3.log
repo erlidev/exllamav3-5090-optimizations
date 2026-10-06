@@ -1,0 +1,40 @@
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 40
++ EXL3_IGEMM_SHARED=0
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --against results/r20/main_cn16k.pt
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ python -m bench.int8_eval --policies all --tag r20-final
+  window 0 done (1 s)
+  window 40000 done (2 s)
+  window 80000 done (3 s)
+  window 120000 done (4 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.05e-03   0.0359   0.2077  0.9851   2.8013  +0.249
+wrote /workspace/results/numerics/20261006T044645Z_int8_eval_r20-final.json
++ EXL3_IGEMM_SHARED_REF=last
++ python -m bench.int8_eval --policies all --tag r20-final-reflast
+  window 0 done (1 s)
+  window 40000 done (2 s)
+  window 80000 done (3 s)
+  window 120000 done (4 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.06e-03   0.0355   0.1549  0.9858   2.8036  +0.330
+wrote /workspace/results/numerics/20261006T044653Z_int8_eval_r20-final-reflast.json
++ python -m bench.chunk_numerics --chunks 2048 --int8-ab --context 8192 --tail 2048
+CHUNKNUM_INT8 {"chunk": 2048, "tail": 2048, "int8": {"env_on": true, "override": null, "fp16_patterns": [], "active_on_device0": true, "policy": "none", "policy_file": null}, "thresholds": {"max_mean_kl": 0.006, "min_top1": 0.97}, "ctx8192": {"mean_kl": 0.003714184509590268, "max_kl": 0.12002406269311905, "top1": 0.97998046875, "max_abs_dlogit": 1.40625, "ppl_fp16": 1.7664668276598623, "ppl_int8": 1.7700478782672675, "int8_repeat_bit_exact": true, "pass": true}, "pass": true}
++ python -m bench correctness --strict --tag r20-final
+segment    pos    bit-exact    top1    mean KL    max KL    max|dlogit|    PPL     dPPL
+---------  -----  -----------  ------  ---------  --------  -------------  ------  -------
+prefill    2048   yes          1.0000  0.00e+00   0.00e+00  0.0000         3.1781  +0.000%
+decode     128    yes          1.0000  0.00e+00   0.00e+00  0.0000         2.6916  -0.000%
+verify     160    yes          1.0000  0.00e+00   0.00e+00  0.0000         2.6951  +0.000%
+  gen mtp:code         identical (128 tokens)
+  gen mtp:prose        identical (128 tokens)
+  gen plain:code       identical (128 tokens)
+correctness: PASS (strict)
+wrote results/correctness/20261006T044721Z_r20-final.json (15 s)
++ bash bench/prefill_ab_sep.sh results/prefill_ab/r20_grp_ab.jsonl 2048,8192,32768,131072 2 3 EXL3_IGEMM_GROUP=0 - EXL3_IGEMM_SHARED=0

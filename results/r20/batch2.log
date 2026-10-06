@@ -1,0 +1,19 @@
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 36
++ EXL3_IGEMM_SHARED_REF=last
++ python -m bench.int8_eval --policies all --tag r20-shared-reflast
+  window 0 done (1 s)
+  window 40000 done (2 s)
+  window 80000 done (3 s)
+  window 120000 done (4 s)
+
+Real INT8 kernels vs FP16 path, 4 x 2048 tokens
+policy                                      meanKL    p99KL    maxKL    top1      PPL   dPPL%
+all-int8                                  3.04e-03   0.0350   0.2693  0.9840   2.8009  +0.235
+wrote /workspace/results/numerics/20261006T043714Z_int8_eval_r20-shared-reflast.json
++ python -m bench.chunk_numerics --chunks 2048 --int8-ab --context 8192 --tail 2048
+CHUNKNUM_INT8 {"chunk": 2048, "tail": 2048, "int8": {"env_on": true, "override": null, "fp16_patterns": [], "active_on_device0": true, "policy": "none", "policy_file": null}, "thresholds": {"max_mean_kl": 0.006, "min_top1": 0.97}, "ctx8192": {"mean_kl": 0.0035223595332354307, "max_kl": 0.12529951333999634, "top1": 0.97998046875, "max_abs_dlogit": 1.390625, "ppl_fp16": 1.7664668276598623, "ppl_int8": 1.7737669652148464, "int8_repeat_bit_exact": true, "pass": true}, "pass": true}
++ EXL3_IGEMM_GROUP=0
++ python -m bench.chunk_numerics --chunks 2048 --int8-ab --context 8192 --tail 2048
+CHUNKNUM_INT8 {"chunk": 2048, "tail": 2048, "int8": {"env_on": true, "override": null, "fp16_patterns": [], "active_on_device0": true, "policy": "none", "policy_file": null}, "thresholds": {"max_mean_kl": 0.006, "min_top1": 0.97}, "ctx8192": {"mean_kl": 0.0036581687163561583, "max_kl": 0.10500960797071457, "top1": 0.9775390625, "max_abs_dlogit": 1.962890625, "ppl_fp16": 1.7664668276598623, "ppl_int8": 1.7723587422245803, "int8_repeat_bit_exact": true, "pass": true}, "pass": true}
++ bash bench/prefill_ab_sep.sh results/prefill_ab/r20_grp_ab.jsonl 2048,8192,32768,131072 2 3 EXL3_IGEMM_GROUP=0 - EXL3_IGEMM_SHARED=0
