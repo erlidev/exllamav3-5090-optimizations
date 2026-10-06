@@ -89,6 +89,7 @@ class LinearEXL3:
 
         self._fused_reconstruct = None
         self._int8_shape_ok = None
+        self._kmix = {}
         self.bsz1_xh_args = (self.trellis.device, (1, self.in_features), self.out_dtype)
         # K is the bitrate (int, or float for the half-integer rates); the C++ side decomposes it
         self.bc = ext.BC_LinearEXL3(
@@ -264,26 +265,57 @@ class LinearEXL3:
         return self._int8_shape_ok and exl3_int8.enabled(self.trellis.device) and exl3_int8.int8_for_key(self.key)
 
 
-    def _int8_operands(self, x2: torch.Tensor):
-        """INT8 activations (rotated basis, per token per 128-K block) and INT8 weights (W_hat . H . diag(svh), per
-        channel per 128-K block) with their fp32 scales"""
-        rows, k, n = x2.shape[0], self.in_features, self.out_features
-        dev = x2.device
+    def _int8_act_buffers(self, rows: int, dev):
+        k = self.in_features
         xq = torch.empty((rows, k), dtype = torch.int8, device = dev)
         # scale rows padded to whole 128-row tiles (fragment-ordered block-scale layout, see igemm_layout.cuh)
         sa = torch.empty((k // 128, (rows + 127) // 128 * 128), dtype = torch.float, device = dev)
-        ext.int8_quant_act(x2, self.suh, xq, sa)
+        return xq, sa
+
+
+    def _int8_kmix(self, ref: LinearEXL3) -> torch.Tensor | None:
+        """K-side mix for weights consumed with an activation quantized in ref's basis (shared activation
+        quantization): kmix = (suh_self / suh_ref) / 128, None if ref's suh has zeros"""
+        e = self._kmix.get(id(ref))
+        if e is None or e[0] is not ref.suh:
+            d = None
+            if self.in_features == ref.in_features and bool((ref.suh != 0).all()):
+                d = (self.suh.float() / ref.suh.float() / 128.0).contiguous()
+                if not bool(torch.isfinite(d).all()):
+                    d = None
+            e = (ref.suh, d)
+            self._kmix[id(ref)] = e
+        return e[1]
+
+
+    def _int8_weights(self, ref: LinearEXL3 | None = None):
+        """INT8 weights (W_hat . H . diag(svh), per channel per 128-K block) with their fp32 scales; with ref (a sibling
+        sharing the input), premultiplied along K so they consume an activation quantized in ref's basis"""
+        k, n = self.in_features, self.out_features
+        dev = self.trellis.device
+        kmix = None
+        if ref is not None and ref is not self:
+            kmix = self._int8_kmix(ref)
+            assert kmix is not None
+        tag = 0 if kmix is None else id(ref)
         # Layer-major multi-chunk prefill: reuse this group's reconstruct (exl3_int8.weight_group_scope)
         wg = exl3_int8.weight_group
-        w = wg.get(self) if wg is not None else None
+        w = wg.get(self, tag) if wg is not None else None
         if w is not None:
-            return xq, sa, *w
+            return w
         wq = torch.empty((n, k), dtype = torch.int8, device = dev)
         sw = torch.empty((k // 128, n), dtype = torch.float, device = dev)
-        ext.reconstruct_int8h(wq, sw, self.trellis, self.svh, self.K, self.mcg, self.mul1, 0)
+        ext.reconstruct_int8h(wq, sw, self.trellis, self.svh, self.K, self.mcg, self.mul1, 0, kmix)
         if wg is not None:
-            wg.put(self, wq, sw)
-        return xq, sa, wq, sw
+            wg.put(self, wq, sw, tag)
+        return wq, sw
+
+
+    def _int8_operands(self, x2: torch.Tensor):
+        """INT8 activations (rotated basis, per token per 128-K block) and INT8 weights with their fp32 scales"""
+        xq, sa = self._int8_act_buffers(x2.shape[0], x2.device)
+        ext.int8_quant_act(x2, self.suh, xq, sa)
+        return xq, sa, *self._int8_weights()
 
 
     def _reconstruct_full_had(self) -> torch.Tensor:
@@ -301,6 +333,11 @@ class LinearEXL3:
         g8, u8 = self.int8_eligible(rows), up.int8_eligible(rows)
         if g8 or u8:
             z = torch.empty((rows, self.out_features), dtype = torch.half, device = x.device)
+            # Sibling GEMMs (20-int8-gemm-efficiency): one activation quantization in the gate's basis + one GEMM with
+            # SwiGLU in the epilogue (shared), or one multi-basis quantization + one two-segment launch + silu_mul
+            if g8 and u8 and self.bias is None and up.bias is None:
+                if int8_group_forward([self, up], x2, [z], act_limit = act_limit) is not None:
+                    return z.view(x.shape[:-1] + (self.out_features,))
             # The fused INT8 SwiGLU kernel needs two activation operands (gate and up have different suh) and runs
             # slower than two plain INT8 GEMMs + silu_mul; EXL3_IGEMM_SWIGLU=1 enables it (experiments)
             if g8 and u8 and int8_swiglu and \
@@ -498,3 +535,81 @@ class LinearEXL3:
             out_dtype = exported["out_dtype"],
         )
         return module
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Sibling INT8 GEMMs (fork note 20-int8-gemm-efficiency): projections that read the same input run as ONE grouped GEMM
+# launch (ext.igemm_grp) on sm_12x: MLP gate/up always (one GEMM with SwiGLU in the epilogue when shared), other
+# sibling sets (q/k/v, GDN qkv/z) when one launch needs fewer tile waves than separate ones (_group_saves_waves).
+#   EXL3_IGEMM_GROUP=0   off (each projection quantizes its input and runs its own GEMM, as before)
+#   EXL3_IGEMM_SHARED    1 (default) = one activation quantization in the first sibling's basis; the other siblings'
+#                        weights absorb the basis change along K at rebuild time (H diag(suh_s / suh_ref) H, exact in
+#                        real arithmetic, not bit-identical: emulated / measured KL vs FP16 within noise of the
+#                        per-projection INT8 path). Gate/up then take one GEMM with SwiGLU in the epilogue.
+#                        0 = exact grouping: one multi-basis quantization (x read once, one INT8 operand per
+#                        sibling) + one launch, bit-identical to separate projections (gate/up + silu_mul).
+
+int8_group_on = os.environ.get("EXL3_IGEMM_GROUP", "1") != "0"
+int8_shared_on = os.environ.get("EXL3_IGEMM_SHARED", "1") != "0"
+# experiments (numerics noise baseline): which sibling's basis the shared quantization uses, first (default) or last
+int8_shared_ref_last = os.environ.get("EXL3_IGEMM_SHARED_REF", "first") == "last"
+
+
+_sm_count: dict = {}
+
+
+def _group_saves_waves(rows: int, ns: list[int], dev) -> bool:
+    """A plain (non-SwiGLU) sibling group pays only where one launch fills the GPU better than separate launches: the
+    grouped GEMM's per-tile efficiency is slightly below the v1 kernel's, and a shared operand costs extra rebuild
+    work. True if the grouped launch needs fewer 128 x 128 tile waves than the separate ones (e.g. attention k / v
+    with 1024 columns fill under one wave on their own)."""
+    idx = dev.index if dev.index is not None else torch.cuda.current_device()
+    sms = _sm_count.get(idx)
+    if sms is None:
+        sms = _sm_count[idx] = torch.cuda.get_device_properties(idx).multi_processor_count
+    mt = (rows + 127) // 128
+    ctas = [mt * (n // 128) for n in ns]
+    return -(-sum(ctas) // sms) < sum(-(-c // sms) for c in ctas)
+
+
+def int8_group_forward(inners: list, x2: torch.Tensor, outs: list, act_limit: float | None = None):
+    """Run sibling LinearEXL3s (same input x2 [rows, K], each int8_eligible(rows), no bias) as one grouped INT8 GEMM.
+    outs: one preallocated [rows, N_i] output per sibling (fp16 or fp32), or, with act_limit (gate, up), one fp16
+    [rows, N] output for silu(gate) * up. Returns outs, or None if not covered (outs untouched; the caller runs the
+    projections separately)."""
+    if not int8_group_on or len(inners) < 2 or len(inners) > 4:
+        return None
+    swiglu = act_limit is not None
+    ref = inners[-1] if int8_shared_ref_last else inners[0]
+    shared = int8_shared_on and all(l is ref or l._int8_kmix(ref) is not None for l in inners)
+    if not (swiglu and shared) and not _group_saves_waves(x2.shape[0], [l.out_features for l in inners], x2.device):
+        return None
+
+    if shared:
+        # one activation operand in ref's basis; the other siblings' weights premultiplied along K
+        xq, sa = ref._int8_act_buffers(x2.shape[0], x2.device)
+        ext.int8_quant_act(x2, ref.suh, xq, sa)
+        xqs, sas = [xq] * len(inners), [sa] * len(inners)
+        ws = [l._int8_weights(ref) for l in inners]
+    else:
+        # exact: one multi-basis quantization, each sibling its own operand and weights
+        bufs = [l._int8_act_buffers(x2.shape[0], x2.device) for l in inners]
+        xqs, sas = [b[0] for b in bufs], [b[1] for b in bufs]
+        ext.int8_quant_act_multi(x2, [l.suh for l in inners], xqs, sas)
+        ws = [l._int8_weights() for l in inners]
+    wqs, sws = [w[0] for w in ws], [w[1] for w in ws]
+
+    if swiglu and shared:
+        # gate + up of the same output columns in one CTA, SwiGLU in registers
+        ok = ext.igemm_grp(xqs[:1], sas[:1], wqs[:1], sws[:1], wqs[1:], sws[1:], outs, [3], act_limit, -1)
+        return outs if ok else None
+    if swiglu:
+        z = outs[0]
+        gu = [torch.empty_like(z), torch.empty_like(z)]
+        if not ext.igemm_grp(xqs, sas, wqs, sws, wqs, sws, gu, [0, 0], 0.0, -1):
+            return None
+        ext.silu_mul(gu[0], gu[1], z, act_limit)
+        return outs
+    epis = [1 if o.dtype == torch.float else 0 for o in outs]
+    ok = ext.igemm_grp(xqs, sas, wqs, sws, wqs, sws, outs, epis, 0.0, -1)
+    return outs if ok else None

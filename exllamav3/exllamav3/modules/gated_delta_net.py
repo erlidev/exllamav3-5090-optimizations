@@ -5,6 +5,7 @@ import torch.nn.functional as F
 from ..model.config import Config
 from ..util.tensor import get_for_device, to2
 from . import Module, Linear
+from .linear import int8_group_linears
 from ..ext import exllamav3_ext as ext
 from ..model.model_tp_alloc import TPAllocation
 from .gated_rmsnorm import GatedRMSNorm
@@ -1228,8 +1229,14 @@ class GatedDeltaNet(Module):
             if getattr(self, "multi_qkvz", None) is not None and bsz * seqlen <= 32:
                 qkv, z = self.project_qkvz_sliced(x, bsz, seqlen)
             else:
-                qkv = self.qkv_proj.forward(x, params, out_dtype = _proj_dtype)
-                z = self.z_proj.forward(x, params)   # fp32: the gated norm takes a bf16 or fp32 gate
+                # prefill: qkv / z as one grouped INT8 GEMM (sm_12x; None = not eligible)
+                grp = int8_group_linears([self.qkv_proj, self.z_proj], x, params, [_proj_dtype, None]) \
+                    if bsz * seqlen >= 1024 else None
+                if grp is not None:
+                    qkv, z = grp
+                else:
+                    qkv = self.qkv_proj.forward(x, params, out_dtype = _proj_dtype)
+                    z = self.z_proj.forward(x, params)   # fp32: the gated norm takes a bf16 or fp32 gate
             z = z.view(bsz, seqlen, self.num_v_heads, self.v_head_dim)
             b = self.b_proj.forward(x, params)
             a = self.a_proj.forward(x, params)

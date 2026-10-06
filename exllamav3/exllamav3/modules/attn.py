@@ -5,6 +5,7 @@ from ..model.config import Config
 from ..util.rope import RopeSettings, RoPE
 from ..util.tensor import get_for_device, to2
 from . import Module, Linear, RMSNorm, LayerNorm
+from .linear import int8_group_linears
 from ..constants import PAGE_SIZE
 from .multilinear import MultiLinear, SlicedMultiLinear
 from ..ext import exllamav3_ext as ext
@@ -641,8 +642,14 @@ class Attention(Module):
             q, k, v, g = self.project_qkv_sliced(x, bsz, q_len)
             return self.finish_qkv(q, k, v, g, bsz, q_len, params)
 
+        # Prefill: q (+ separate gate) / k / v as one grouped INT8 GEMM (sm_12x; None = not eligible)
+        grp = None
+        if bsz * q_len >= 1024 and not self.use_k_as_v and self.k_proj is not None and self.v_proj is not None:
+            gl = [self.g_proj] if (self.g_proj and not self.interleaved_gate) else []
+            grp = int8_group_linears([self.q_proj] + gl + [self.k_proj, self.v_proj], x, params, [None] * (3 + len(gl)))
+
         if self.multi_qg is None or bsz * q_len > 32:
-            q = self.q_proj.forward(x, params)
+            q = self.q_proj.forward(x, params) if grp is None else grp[0]
             if self.interleaved_gate:
                 if self.head_dim % 8 == 0 and q.dtype == torch.half:
                     qg = q
@@ -653,7 +660,7 @@ class Attention(Module):
                     q, g = torch.chunk(q.view(bsz, q_len, -1, self.head_dim * 2), 2, dim = -1)
                     g = g.reshape(bsz, q_len, -1)
             elif self.g_proj:
-                g = self.g_proj.forward(x, params)
+                g = self.g_proj.forward(x, params) if grp is None else grp[1]
             else:
                 g = None
 
@@ -689,7 +696,9 @@ class Attention(Module):
             q = qg[0].view(bsz, q_len, self.num_q_heads * self.head_dim)
             g = qg[1].view(bsz, q_len, self.num_q_heads * self.head_dim)
 
-        if self.multi_kv is None or bsz * q_len > 32:
+        if grp is not None:
+            k, v = grp[-2], grp[-1]
+        elif self.multi_kv is None or bsz * q_len > 32:
             k = self.k_proj.forward(x, params)
             v = self.v_proj.forward(x, params) if not self.use_k_as_v else k
 

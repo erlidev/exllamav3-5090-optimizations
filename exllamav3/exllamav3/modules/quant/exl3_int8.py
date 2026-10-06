@@ -103,13 +103,15 @@ class WeightGroup:
         self.nbytes = 0
         self.budget = budget
 
-    def get(self, linear):
-        return self.entries.get(id(linear))
+    # tag: basis the weights were rebuilt for (0 = the linear's own; id(ref) = premultiplied for a sibling's activation
+    # basis under shared activation quantization, see exl3.int8_group_forward)
+    def get(self, linear, tag = 0):
+        return self.entries.get((id(linear), tag))
 
-    def put(self, linear, wq: torch.Tensor, sw: torch.Tensor):
+    def put(self, linear, wq: torch.Tensor, sw: torch.Tensor, tag = 0):
         n = wq.numel() * wq.element_size() + sw.numel() * sw.element_size()
         if self.nbytes + n <= self.budget:
-            self.entries[id(linear)] = (wq, sw)
+            self.entries[(id(linear), tag)] = (wq, sw)
             self.nbytes += n
 
 

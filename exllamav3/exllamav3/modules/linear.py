@@ -679,6 +679,21 @@ class Linear(Module):
         return self.inner if self.inner.epi_eligible(rows) else None
 
 
+    def int8_inner(self, x: torch.Tensor, params: dict):
+        """The LinearEXL3 inner if forward(x) is exactly inner.reconstruct_hgemm(x) on the INT8 prefill path (no
+        LoRA/scales/softcap/padding/capture/override/bias), else None; for grouped sibling GEMMs
+        (exl3.int8_group_forward)"""
+        if (
+            self.quant_type != "exl3" or self.inner is None or self.lora_a_tensors or
+            self.pre_scale != 1.0 or self.post_scale != 1.0 or self.softcap != 0.0 or
+            self.out_features != self.out_features_unpadded or x.shape[-1] != self.in_features or
+            "capture" in params or "ovr" in params or not x.is_contiguous() or self.inner.bias is not None
+        ):
+            return None
+        rows = x.numel() // x.shape[-1]
+        return self.inner if self.inner.int8_eligible(rows) else None
+
+
     def apply_lora(self, lora_input: torch.Tensor, x: torch.Tensor):
         orig_shape = lora_input.shape
         flat = lora_input.view(-1, orig_shape[-1])
@@ -912,3 +927,26 @@ def convert_exl3_group(
         )
         proxy_errs.append(proxy_err)
     return proxy_errs
+
+
+def int8_group_linears(linears: list, x: torch.Tensor, params: dict, out_dtypes: list) -> list | None:
+    """Sibling Linear modules reading the same x (q/k/v, GDN qkv/z) as one grouped INT8 prefill GEMM on sm_12x
+    (exl3.int8_group_forward). out_dtypes: per linear, None = its default. Returns the outputs shaped like
+    Linear.forward's, or None (not eligible / not covered: run the linears separately)."""
+    from .quant.exl3 import int8_group_forward, int8_group_on
+    if not int8_group_on or x.dim() < 2:
+        return None
+    inners = []
+    for l in linears:
+        i = l.int8_inner(x, params) if l is not None else None
+        if i is None:
+            return None
+        inners.append(i)
+    rows = x.numel() // x.shape[-1]
+    x2 = x.view(rows, x.shape[-1])
+    outs = [torch.empty((rows, i.out_features), dtype = d or i.default_out_dtype, device = x.device)
+            for i, d in zip(inners, out_dtypes)]
+    if int8_group_forward(inners, x2, outs) is None:
+        return None
+    return [o.view(x.shape[:-1] + (o.shape[-1],)) for o in outs]
+
