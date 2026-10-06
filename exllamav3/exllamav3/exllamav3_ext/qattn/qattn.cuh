@@ -32,6 +32,10 @@ void qattn_decode_gr
 // v2 prefill kernel (qattn_prefill_v2.cu): kernel, dynamic smem and block size for head_dim hd, or false
 bool qattn_prefill2_select(int hd, void** kp, int* smem, int* threads);
 
+// v3 prefill kernel (qattn_prefill_v3.cu, 128 rows per CTA): q mode qm (0 = exact hi/lo, 1 = int8 per row,
+// 2 = int8 per (row, group)); rows per CTA in *bm
+bool qattn_prefill3_select(int hd, int qm, void** kp, int* smem, int* threads, int* bm);
+
 }  // namespace qattn
 
 bool qattn_decode_supported(int head_dim, int n_q, int n_kv, int q_len);

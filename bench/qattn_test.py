@@ -126,9 +126,11 @@ def timeit(fn, iters, layers, graph = False):
     return s.elapsed_time(e) * 1000 / iters  # us per call
 
 
-def pf_variants(row, ext, q, caches, sl, sm_scale, S, H, hd, L, iters, layers):
+def pf_variants(row, ext, q, caches, sl, sm_scale, S, H, hd, L, iters, layers, v3 = False, ref = None):
     """v1 (mode 0) vs v2 (mode 4) prefill kernels called directly: bitwise identity of the outputs at 1..4 key
-    splits (partials + merge), then per-layer time of each at the split count the module would pick."""
+    splits (partials + merge), then per-layer time of each at the split count the module would pick.
+    v3 (22): also the 128-row kernel (mode 8, must equal v1 bitwise), and its int8-q options (mode 9 = int8 per
+    row, must equal v1's mode 1 bitwise; mode 25 = int8 per (row, group)) with their error vs the fp32 reference."""
     dev = q[0].device
     po = torch.empty(4 * S * H * hd, dtype = torch.float, device = dev)
     pml = torch.empty(4 * S * H * 2, dtype = torch.float, device = dev)
@@ -140,23 +142,35 @@ def pf_variants(row, ext, q, caches, sl, sm_scale, S, H, hd, L, iters, layers):
         ext.qattn_prefill(q[i], qk, qv, sk, sv, bt, sl, out, sm_scale, splits, mode,
                           po if splits > 1 else None, pml if splits > 1 else None)
 
-    same = []
-    for sp in (1, 2, 3, 4):
-        call(0, 0, sp, o1)
-        call(0, 4, sp, o2)
-        torch.cuda.synchronize()
-        same.append(bool(torch.equal(o1, o2)))
-        if not same[-1]:
-            row[f"v2_maxdiff_s{sp}"] = (o1.float() - o2.float()).abs().max().item()
-    row["v2_bitexact"] = same
+    pairs = [("v2", 0, 4)]
+    if v3:
+        pairs += [("v3", 0, 8), ("v3q8row", 1, 9)]
+    for name, ma, mb in pairs:
+        same = []
+        for sp in (1, 2, 3, 4):
+            call(0, ma, sp, o1)
+            call(0, mb, sp, o2)
+            torch.cuda.synchronize()
+            same.append(bool(torch.equal(o1, o2)))
+            if not same[-1]:
+                row[f"{name}_maxdiff_s{sp}"] = (o1.float() - o2.float()).abs().max().item()
+        row[f"{name}_bitexact"] = same
     splits = ext.qattn_prefill_splits(1, S, H, L, 0)
     while splits > 1 and splits * S * H * hd * 4 > 128 * 1024 * 1024:
         splits -= 1
     row["splits"] = splits
+    if v3 and ref is not None:
+        for name, mode in (("v3q8row", 9), ("v3q8g32", 25)):
+            call(0, mode, splits, o2)
+            torch.cuda.synchronize()
+            row[f"{name}_err_mean"] = (o2.float() - ref).abs().mean().item()
+            row[f"{name}_err_max"] = (o2.float() - ref).abs().max().item()
     outs = [torch.empty_like(q[0]) for _ in range(layers)]
-    row["v1_us"] = timeit(lambda i: call(i, 0, splits, outs[i]), iters, layers)
-    row["v2_us"] = timeit(lambda i: call(i, 4, splits, outs[i]), iters, layers)
-    row["v2_speedup"] = row["v1_us"] / row["v2_us"]
+    timed = [("v1", 0), ("v2", 4)] + ([("v3", 8), ("v3q8row", 9), ("v3q8g32", 25)] if v3 else [])
+    for name, mode in timed:
+        row[f"{name}_us"] = timeit(lambda i: call(i, mode, splits, outs[i]), iters, layers)
+    for name, _ in timed[1:]:
+        row[f"{name}_speedup"] = row["v1_us"] / row[f"{name}_us"]
 
 
 @torch.inference_mode()
@@ -174,6 +188,8 @@ def main():
     ap.add_argument("--prof", action = "store_true", help = "per-kernel CUPTI times of the new path")
     ap.add_argument("--pf-variants", action = "store_true",
                     help = "prefill: v1 vs v2 kernel (ext mode 0 / 4) bit-identity at 1-4 splits, and both timed (18)")
+    ap.add_argument("--v3", action = "store_true",
+                    help = "with --pf-variants: also the v3 kernel and its int8-q options (ext modes 8 / 9 / 25, 22)")
     args = ap.parse_args()
 
     from exllamav3.ext import exllamav3_ext as ext
@@ -267,7 +283,7 @@ def main():
                     if ev.device_type.name == "CUDA" and ev.count:
                         row["k:" + ev.key[:40]] = round(ev.device_time_total / ev.count, 2)
             if args.mode == "prefill" and args.pf_variants:
-                pf_variants(row, ext, q, caches, sl, sm_scale, S, H, hd, L, iters, args.layers)
+                pf_variants(row, ext, q, caches, sl, sm_scale, S, H, hd, L, iters, args.layers, v3 = args.v3, ref = ref)
             print(json.dumps({k: (round(v, 6) if isinstance(v, float) else v) for k, v in row.items()}), flush = True)
             results.append(row)
         del caches

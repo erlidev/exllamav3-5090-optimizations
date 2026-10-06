@@ -16,6 +16,11 @@ Triton kernels. EXL3_QATTN_DECODE=0 / EXL3_QATTN_PREFILL=0 disable the decode / 
 The prefill path uses the v2 kernel (qattn_prefill_v2.cu: 8 warps per 64 rows, V dequantized once
 per tile into shared memory; bit-identical results) for head_dim 256 by default on 12.x;
 EXL3_QATTN_PF_V2=0 keeps the v1 kernel, =1 enables v2 wherever the qattn prefill runs.
+Where the key range is split (long contexts) it runs the v3 kernel instead (qattn_prefill_v3.cu: 128 rows
+per CTA, 8 warps x 16 rows over the whole head dim; bit-identical results); EXL3_QATTN_PF_V3=0 disables it,
+=1 enables it wherever the qattn prefill runs. EXL3_QATTN_PF_Q8=row|g32 (numerics option, 22 §4): q as one
+int8 per row / per (row, 32-group) instead of 16-bit fixed point, one IMMA per 32 keys x 32 dims instead of
+two (v3 kernel at every length).
 """
 
 import os
@@ -27,6 +32,9 @@ from ...util.tensor import g_tensor_cache
 _env_decode = os.environ.get("EXL3_QATTN_DECODE", "")
 _env_prefill = os.environ.get("EXL3_QATTN_PREFILL", "")
 _env_pf_v2 = os.environ.get("EXL3_QATTN_PF_V2", "")
+_env_pf_v3 = os.environ.get("EXL3_QATTN_PF_V3", "")
+_env_pf_q8 = os.environ.get("EXL3_QATTN_PF_Q8", "").lower()
+assert _env_pf_q8 in ("", "0", "row", "g32"), "EXL3_QATTN_PF_Q8 must be row, g32 or 0"
 # Numerics experiments only: 1 = single int8 q instead of hi/lo, 2 = f16-accumulate PV, 3 = both
 _pf_mode = int(os.environ.get("EXL3_QATTN_PF_MODE", "0") or "0")
 # Bound on the split-KV partial buffers of one prefill call (fp32 partial o for every split)
@@ -62,6 +70,26 @@ def prefill_enabled(device) -> bool:
 
 def prefill_v2_enabled(device) -> bool:
     return _enabled(_env_pf_v2, device)
+
+
+def prefill_v3_enabled(device) -> bool:
+    return _enabled(_env_pf_v3, device)
+
+
+def prefill_mode(device) -> int:
+    """ext.qattn_prefill mode bits: 1 int8 q, 2 f16-acc PV (EXL3_QATTN_PF_MODE experiments, v1), 4 v2, 8 v3,
+    16 int8 q per (row, group)"""
+    if _pf_mode:
+        return _pf_mode
+    mode = 4 if prefill_v2_enabled(device) else 0
+    if prefill_v3_enabled(device):
+        mode |= 8
+        q8 = _env_pf_q8
+        if q8 == "row":
+            mode |= 1
+        elif q8 == "g32":
+            mode |= 1 | 16
+    return mode
 
 
 def decode_eligible(
@@ -169,6 +197,6 @@ def qattn_prefill(
     if splits > 1:
         po = g_tensor_cache.get_bucketed(q.device, splits * bsz * q_len * n_q * hd, torch.float, "qattn_pf_po")
         pml = g_tensor_cache.get_bucketed(q.device, splits * bsz * q_len * n_q * 2, torch.float, "qattn_pf_ml")
-    mode = _pf_mode | (4 if _pf_mode == 0 and prefill_v2_enabled(q.device) else 0)
+    mode = prefill_mode(q.device)
     ext.qattn_prefill(q, qk, qv, sk, sv, block_table, cache_seqlens, out, float(sm_scale), splits, mode, po, pml)
     return out

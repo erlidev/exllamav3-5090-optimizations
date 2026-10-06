@@ -643,7 +643,9 @@ template <int HD, int BM, int BN, int NST, bool QHILO, bool PV16>
 static int pf_smem() { return PfGeom<HD, BM, BN, NST, QHILO>::SMEM; }
 
 // mode bits: 1 = single int8 q (else hi/lo), 2 = f16-accumulate PV (numerics experiments);
-// 4 = the v2 kernel (qattn_prefill_v2.cu, bit-identical results) where it has an instance
+// 4 = the v2 kernel (qattn_prefill_v2.cu, bit-identical results) where it has an instance;
+// 8 = the v3 kernel (qattn_prefill_v3.cu, 128 rows per CTA; bit-identical with hi/lo q, and with bit 1
+// it runs the int8-q numerics option, per row or with bit 16 per (row, 32-group))
 static void pf_select(int hd, int mode, void** kp, int* smem)
 {
     #define PF_CASE(HD_, M_, Q_, P_) if (hd == HD_ && mode == M_) { *kp = pf_ptr<HD_, 64, 32, 3, Q_, P_>(); *smem = pf_smem<HD_, 64, 32, 3, Q_, P_>(); return; }
@@ -715,9 +717,16 @@ void qattn_prefill
     void* kp = nullptr;
     int smem = 0;
     int threads = 128;
-    if (!((mode & 4) && (mode & 3) == 0 && qattn_prefill2_select(hd, &kp, &smem, &threads)))
+    int bm = 64;
+    const int qm3 = (mode & 1) ? ((mode & 16) ? 2 : 1) : 0;
+    // v3 (exact): only where the key range is split; at one split its 128-row grid quantizes worse than
+    // v2's 64-row grid (short contexts, 22 §2). The int8-q options always run v3.
+    const bool v3 = (mode & 8) && !(mode & 2) && (splits > 1 || qm3) &&
+                    qattn_prefill3_select(hd, qm3, &kp, &smem, &threads, &bm);
+    if (!v3 && !((mode & 4) && (mode & 3) == 0 && qattn_prefill2_select(hd, &kp, &smem, &threads)))
     {
         threads = 128;
+        bm = 64;
         pf_select(hd, mode & 3, &kp, &smem);
     }
     TORCH_CHECK(kp, "qattn_prefill: no kernel instance");
@@ -741,7 +750,7 @@ void qattn_prefill
         &q_ptr, &kc_ptr, &vc_ptr, &ks_ptr, &vs_ptr, &bt_ptr, &sl_ptr, &out_ptr, &po_ptr, &pml_ptr,
         &pages_per_seq, &q_len, &n_q, &n_kv, &splits, &scale_log2
     };
-    dim3 grid((q_len + 63) / 64, n_q, bsz * splits);
+    dim3 grid((q_len + bm - 1) / bm, n_q, bsz * splits);
     cuda_check(cudaLaunchKernel(kp, grid, dim3(threads), args, smem, stream));
 
     if (splits > 1)
