@@ -36,7 +36,7 @@ def run(inner, variant: int, sliced: bool = False):
     k, n = inner.in_features, inner.out_features
     wq = torch.empty((n, k), dtype = torch.int8, device = "cuda")
     sw = torch.empty((k // 128, n), dtype = torch.float, device = "cuda")
-    ext.reconstruct_int8h(wq, sw, inner.trellis, inner.svh, inner.K, inner.mcg, inner.mul1, 0)
+    ext.reconstruct_int8h(wq, sw, inner.trellis, inner.svh, inner.K, inner.mcg, inner.mul1, 0, None)
     return wq, sw
 
 

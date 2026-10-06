@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ATen/Tensor.h>
+#include <c10/util/Optional.h>
 
 void reconstruct
 (
@@ -62,5 +63,6 @@ void reconstruct_int8h
     float K,
     bool mcg,
     bool mul1,
-    int64_t n_offset
+    int64_t n_offset,
+    c10::optional<at::Tensor> kmix
 );

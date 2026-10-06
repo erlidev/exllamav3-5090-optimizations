@@ -566,7 +566,8 @@ void reconstruct_int8h_v2_kernel
     int packed_n_offset,
     int size_k,
     int size_n,
-    bool fo
+    bool fo,
+    const float* __restrict__ kmix
 )
 {
     static_assert(RH_THREADS == 256, "one warp per 16-row band");
@@ -641,6 +642,72 @@ void reconstruct_int8h_v2_kernel
         }
     }
     __syncwarp();
+
+    // Optional K-side mix (shared activation quantization across sibling projections, see reconstruct_int8h):
+    // every column of the tile becomes H . diag(kmix) . H . column (unnormalized natural-order H128 twice, kmix
+    // carries the 1/128). Packed fp16 butterflies on column pairs (the N-side pass below is fp16 too; ~1e-3 relative
+    // rounding vs ~8e-3 of the INT8 weight quantization). Warp w owns half2 columns 8w .. 8w + 7 in two passes of 4;
+    // lane l holds rows 16 (l % 8) .. + 15 of half2 column l / 8: 4 butterfly stages in registers, 3 over the 8-lane
+    // group; conflict-free smem access with the tile's swizzle.
+    if (kmix)
+    {
+        __syncthreads();
+        const int rb = lane_id & 7;
+        half2 d[16];
+        #pragma unroll
+        for (int r = 0; r < 16; r += 4)
+        {
+            const float4 d4 = *reinterpret_cast<const float4*>(kmix + kb * 128 + rb * 16 + r);
+            d[r] = __float2half2_rn(d4.x); d[r + 1] = __float2half2_rn(d4.y);
+            d[r + 2] = __float2half2_rn(d4.z); d[r + 3] = __float2half2_rn(d4.w);
+        }
+        half2 sgn[3];
+        #pragma unroll
+        for (int b = 0; b < 3; ++b) sgn[b] = __float2half2_rn((rb >> b) & 1 ? -1.0f : 1.0f);
+        auto hadamard = [&] (half2 (&x)[16])
+        {
+            #pragma unroll
+            for (int st = 1; st < 16; st <<= 1)
+                #pragma unroll
+                for (int r = 0; r < 16; ++r)
+                    if (!(r & st))
+                    {
+                        const half2 a = x[r], b = x[r + st];
+                        x[r] = __hadd2(a, b); x[r + st] = __hsub2(a, b);
+                    }
+            #pragma unroll
+            for (int b = 0; b < 3; ++b)
+                #pragma unroll
+                for (int r = 0; r < 16; ++r)
+                {
+                    const half2 pv = __shfl_xor_sync(0xffffffff, x[r], 1 << b);
+                    x[r] = __hfma2(sgn[b], x[r], pv);
+                }
+        };
+        #pragma unroll 1
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            const int c2 = warp_id * 8 + pass * 4 + (lane_id >> 3);
+            half2 x[16];
+            #pragma unroll
+            for (int r = 0; r < 16; ++r)
+            {
+                const int R = rb * 16 + r;
+                x[r] = stile[R * 64 + (((c2 >> 1) ^ ((R >> 2) & 31)) << 1) + (c2 & 1)];
+            }
+            hadamard(x);
+            #pragma unroll
+            for (int r = 0; r < 16; ++r) x[r] = __hmul2(x[r], d[r]);
+            hadamard(x);
+            #pragma unroll
+            for (int r = 0; r < 16; ++r)
+            {
+                const int R = rb * 16 + r;
+                stile[R * 64 + (((c2 >> 1) ^ ((R >> 2) & 31)) << 1) + (c2 & 1)] = x[r];
+            }
+        }
+        __syncthreads();
+    }
 
     // Pass 1: N-side row transform (exactly reconstruct_int8h_kernel's arithmetic), rows kept in registers
     const half2 rs2 = __float2half2_rn(r_scale);
@@ -1018,6 +1085,9 @@ void reconstruct_batch
 INT8 reconstruct (half-rotated basis, see reconstruct_int8h_kernel): wq [N, K] int8, sw [K / 128, N] fp32 from the
 trellis of a [K, N] EXL3 tensor; both dims multiples of 128. sw is in the GEMM's block-scale layout (igemm_layout.cuh). n_offset slices along n (svh pre-offset by the caller,
 wq / sw hold only the slice).
+kmix (optional, fp32 [K]): weights for an activation operand quantized in a sibling projection's basis (shared
+activation quantization): with d = suh_self / suh_ref, x * suh_self . H = (x * suh_ref . H) . H diag(d) H per 128-K
+block, so each 128-K block of the weight is premultiplied by H diag(d) H (kmix = d / 128 for the unnormalized H).
 */
 void reconstruct_int8h
 (
@@ -1028,7 +1098,8 @@ void reconstruct_int8h
     float K_,
     bool mcg,
     bool mul1,
-    int64_t n_offset
+    int64_t n_offset,
+    c10::optional<at::Tensor> kmix
 )
 {
     const at::cuda::OptionalCUDAGuard device_guard(wq.device());
@@ -1038,6 +1109,12 @@ void reconstruct_int8h
     const int K = bk.bits;
     TORCH_CHECK(!bk.half || mul1, "reconstruct: half-integer bitrates require the mul1 codebook");
     TORCH_CHECK(wq.dtype() == at::kChar, "reconstruct_int8h: wq must be int8");
+    if (kmix.has_value())
+    {
+        TORCH_CHECK_DTYPE((*kmix), kFloat);
+        TORCH_CHECK(kmix->is_contiguous() && kmix->numel() == wq.size(1) && kmix->device() == wq.device(),
+                    "reconstruct_int8h: kmix must be fp32 [K] on the weight's device");
+    }
     TORCH_CHECK_DTYPE(sw, kFloat);
     TORCH_CHECK_DTYPE(svh, kHalf);
     TORCH_CHECK(wq.dim() == 2 && sw.dim() == 2 && wq.is_contiguous() && sw.is_contiguous(), "reconstruct_int8h: layout");
@@ -1061,19 +1138,19 @@ void reconstruct_int8h
 
     // EXL3_RECON_INT8_V=1 selects the original kernel (same output; A/B and bit-identity tests), read per call
     const char* ve = std::getenv("EXL3_RECON_INT8_V");
-    const int ver = ve && ve[0] == '1' ? 1 : 2;
-    (ver == 1 ? reconstruct_int8h_kernel_instances[cbi] : reconstruct_int8h_v2_kernel_instances[cbi])
-        <<<gridDim, RH_THREADS, 0, stream>>>
-    (
-        (int8_t*) wq.data_ptr(),
-        (float*) sw.data_ptr(),
-        (const uint16_t*) packed.data_ptr(),
-        (const half*) svh.data_ptr(),
-        packed.size(1),
-        (int) (n_offset / 16),
-        size_k,
-        size_n,
-        igemm_scales_fo()
-    );
+    const int ver = ve && ve[0] == '1' && !kmix.has_value() ? 1 : 2;
+    if (ver == 1)
+        reconstruct_int8h_kernel_instances[cbi]<<<gridDim, RH_THREADS, 0, stream>>>
+        (
+            (int8_t*) wq.data_ptr(), (float*) sw.data_ptr(), (const uint16_t*) packed.data_ptr(),
+            (const half*) svh.data_ptr(), packed.size(1), (int) (n_offset / 16), size_k, size_n, igemm_scales_fo()
+        );
+    else
+        reconstruct_int8h_v2_kernel_instances[cbi]<<<gridDim, RH_THREADS, 0, stream>>>
+        (
+            (int8_t*) wq.data_ptr(), (float*) sw.data_ptr(), (const uint16_t*) packed.data_ptr(),
+            (const half*) svh.data_ptr(), packed.size(1), (int) (n_offset / 16), size_k, size_n, igemm_scales_fo(),
+            kmix.has_value() ? (const float*) kmix->data_ptr() : nullptr
+        );
     cuda_check(cudaPeekAtLastError());
 }

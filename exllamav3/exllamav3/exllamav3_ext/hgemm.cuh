@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ATen/Tensor.h>
+#include <vector>
 #include "graph.cuh"
 
 void hgemm_gr
@@ -50,3 +51,11 @@ bool igemm_tma(at::Tensor xq, at::Tensor sa, at::Tensor wq, at::Tensor sw,
                c10::optional<at::Tensor> xq2, c10::optional<at::Tensor> sa2,
                c10::optional<at::Tensor> wq2, c10::optional<at::Tensor> sw2,
                at::Tensor c, int64_t epi, double act_limit, int64_t cfg);
+// Grouped INT8 GEMM v2 (igemm_tma.cu): up to 4 sibling segments sharing M and K in one launch, per-segment A / B /
+// scales / output / epilogue (3 = SwiGLU with a single A operand and (wq2, sw2) as the up projection), tile
+// configuration chosen per call; bit-identical to igemm_tma per segment. int8_quant_act_multi: one read of x, one
+// INT8 activation operand per suh (bit-identical to separate int8_quant_act calls).
+bool igemm_grp(std::vector<at::Tensor> xq, std::vector<at::Tensor> sa, std::vector<at::Tensor> wq,
+               std::vector<at::Tensor> sw, std::vector<at::Tensor> wq2, std::vector<at::Tensor> sw2,
+               std::vector<at::Tensor> out, std::vector<int64_t> epi, double act_limit, int64_t cfg);
+void int8_quant_act_multi(at::Tensor x, std::vector<at::Tensor> suh, std::vector<at::Tensor> xq, std::vector<at::Tensor> sa);
