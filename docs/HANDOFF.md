@@ -134,6 +134,11 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
    3. Elementwise fusions for the INT8 path: SwiGLU epilogue, norm plus quant, residual into down/o, rope. Est. +3%.
    4. Weight rebuild streamed into the GEMM through L2. Est. +3.5% at 2k, about +1% elsewhere.
    5. GDN small ops. Est. +0.5%.
+7b. **User decisions (2026-10-05):**
+   - Don't add other model architectures yet (MoE, Qwen4).
+   - Deploy to TabbyAPI only at the very end of the optimizations.
+   - Don't raise the power limit.
+   - For an apples-to-apples comparison with ninfer, benchmark turboderp's official 4.00 bpw quant: branch `SC_4.00bpw_H5_V6`, with a quantized vision tower. It is on the host at `/opt/models/exl3opt/Qwen3.8-27B-exl3-SC_4.00bpw_H5_V6` (`/drafts/...` in the `exl3opt-drafts` container). Swift-1.5 4.50 bpw stays the main test model.
 8. **Deploy to TabbyAPI** when the user asks: a build of this fork in the TabbyAPI image, with the default env (INT8 prefill on, chunk 2048).
 9. **Non-code levers, user's call:**
    - Raise the power limit from 475 W toward 575 W; prefill is power-bound (18 §3: the cap costs the GEMMs ~3% clock
