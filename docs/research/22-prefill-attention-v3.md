@@ -13,6 +13,10 @@
    acceptance on the 12-prompt set moved **τ −0.041 ± 0.023 paired (−1.2%, 1.8σ)**, against −0.019 ± 0.038 for the
    Triton yardstick (§5). Borderline rather than clearly noise, on the metric with the highest priority, so the
    default stays exact and the switch is left for the user.
+   **Follow-up (§7): a 176-prompt paired study resolves it as noise.** On the 96 new short prompts row is
+   τ +0.010 ± 0.013. On short + long (148 prompts) it is +0.011 ± 0.011, with the Triton and split-count yardsticks at
+   +0.014 / +0.023. Teacher-forced KL / top-1 sit in the yardstick band, and the needle retrieval passes 28/28 at
+   32k and 128k for every variant. The 12-prompt −0.041 reproduces exactly but is a draw from that subset.
 
 | prefill tok/s (ABAB, 3 rounds, `--separate`) | 2k | 8k | 32k | 128k |
 |---|---|---|---|---|
@@ -214,7 +218,7 @@ Any prefill rounding change reshuffles the greedy continuations and with them τ
 int8-row mean shift is 1.8 standard errors, from one realization. That is not enough to call it either noise or a
 real loss of 1.2% MTP throughput on short prompts, where prefill is negligible. At 32k int8 row is as good as the
 exact path. **Decision for the user:** turn `EXL3_QATTN_PF_Q8=row` on (+5.7% prefill at 32k, +15.9% at 128k), or
-first run a larger acceptance study, e.g. several prompt sets or `ndt` 3–5.
+first run a larger acceptance study, e.g. several prompt sets or `ndt` 3–5. (Done: §7.)
 
 ## 6. Not done / follow-ups
 - **The per-32-group K promotion is the remaining cost** (~1/3 of the loop). A per-key K scale, as in ninfer's format,
@@ -227,3 +231,123 @@ first run a larger acceptance study, e.g. several prompt sets or `ndt` 3–5.
 - head_dim 128 has no v2/v3 instance (v1 runs it).
 - v3 exact at one split: a split heuristic for 128-row CTAs could make v3 win below 8k as well, but would change the
   split count and so the fp32 merge order vs v2.
+
+## 7. Paired acceptance / quality study of int8 row (follow-up to §5)
+
+**Question.** Does `EXL3_QATTN_PF_Q8=row` lower MTP acceptance or output quality? §5 measured τ −0.041 ± 0.023 on
+12 prompts (1.8σ).
+
+**Answer: no measurable effect.** Over 148 prompts (short and long), row's paired Δτ is **+0.011 ± 0.011**. The two
+equivalent exact-path variants measure +0.014 ± 0.011 (Triton) and +0.023 ± 0.013 (split count). Teacher-forced KL and
+top-1 of row match the yardsticks in every category, and needle retrieval is 28/28 for every variant. The one
+measurable effect is prefill speed, which matters only for long prompts.
+
+### 7.1 Method (`bench/accept_study.py`, `bench/accept_study.sh`)
+- **Setup.** One process per prompt set at the production spec config: `bench.spec.load_spec`, MTP draft 4, a
+  153,600-token 8-bit cache, the stock Generator, greedy, no stop conditions, 512 new tokens. Every prompt runs every
+  variant **in the same process**, back to back, with the order rotated per prompt. The variant is switched
+  in-process through the qattn module globals, so it covers both the target's and the MTP layer's prompt prefill.
+- **Variants.**
+  - `exact`: the default.
+  - `row`: int8 q per row.
+  - `triton`: Triton FA2 prefill over a dequantized copy, an equivalent kernel.
+  - `altsplit`: the exact kernel at a different key-split count (heuristic 1 → 2, ≥ 2 → 1), so only the fp32 merge
+    order changes.
+  - `exact2`: exact again, as a determinism check.
+- **Why the in-process numbers can be trusted.**
+  - `exact2` reproduced `exact` token for token on all 108 short prompts, and its teacher-forced logits are bit-exact
+    on all 148 prompts.
+  - The 12 `bench spec` prompts reproduce §5's separate-process results exactly: τ 3.291 / 3.235 / 3.256 pooled, and
+    paired Δτ row −0.0412 ± 0.0231.
+- **Prompt sets** (`bench/data/accept_prompts.json`):
+  - **short** (108): the 12 spec prompts, 26 code, 22 reasoning (14 with thinking on), 30 chat / writing /
+    explanation, and 18 documents of 2k–6k tokens (Pride and Prejudice excerpts or exllamav3 sources).
+  - **long** (40): documents of 8k / 12k / 16k / 24k / 32k tokens, 8 each; 24 prose and 16 code, with summarize /
+    analyze / review / test-writing instructions.
+  - **needle** (28): a fact sentence plus a near-identical distractor, at depths 10–95% in a workload haystack;
+    16 prompts at 32k and 12 at 128k.
+- **Quality, teacher-forced** (`kl`). The exact variant's generated continuation is fed after the prompt. The prompt
+  prefill uses the variant, through the production chunked / layer-major path; then come MTP-verify-shaped 5-row
+  windows with recurrent history, which never run the prefill kernel. Every variant's logits are compared to the exact
+  path's: full-vocab KL(exact ‖ variant), top-1 agreement, and the NLL of the continuation.
+- **Run conditions.** GPU idle before the run (0%, 2 MiB), 43–68 °C during it, container `exl3opt-drafts`. The run
+  used commit 191d9be plus the uncommitted tool, which equals ba03a08. Wall time 2 h 25 min.
+- **Results files.** Output is in `results/accept/r22b_*.jsonl` (+ `.meta.json`, `r22b.log`, `r22b_smi.csv`) on the
+  server. They were not pulled into the repo.
+
+### 7.2 MTP4 acceptance: paired Δτ vs exact (mean ± sem over prompts)
+
+| set | prompts | row | yardstick: Triton | yardstick: altsplit | row − mean(yardsticks) |
+|---|---|---|---|---|---|
+| §5's 12 spec prompts (subset of short) | 12 | −0.041 ± 0.023 | −0.019 ± 0.038 | +0.025 ± 0.019 | |
+| 96 new short prompts | 96 | +0.010 ± 0.013 | +0.001 ± 0.012 | +0.008 ± 0.015 | +0.006 ± 0.011 |
+| all short (27–6,178 tokens) | 108 | **+0.004 ± 0.012** | −0.001 ± 0.011 | +0.009 ± 0.013 | |
+| long (8k–32k) | 40 | **+0.028 ± 0.022** | +0.055 ± 0.026 | +0.059 ± 0.029 | |
+| short + long | 148 | **+0.011 ± 0.011** | +0.014 ± 0.011 | +0.023 ± 0.013 | −0.008 ± 0.011 |
+
+The exact path's τ is 3.400 on short prompts and 3.019 on long ones.
+
+Per category on the short set, row's paired Δτ is:
+
+| chat | code | reasoning | documents 2k–6k | spec |
+|---|---|---|---|---|
+| +0.001 ± 0.025 | +0.005 ± 0.023 | +0.031 ± 0.019 | +0.007 ± 0.041 | −0.041 ± 0.023 |
+
+No category is beyond 2σ for row. The yardsticks show swings of the same size: Triton −0.026 on chat; altsplit
++0.028 on code and +0.025 on spec.
+
+**Noise band.** Any prefill rounding change reshuffles greedy continuations, with per-prompt Δτ sd 0.12–0.18 for
+every variant (row 0.125, Triton 0.118, altsplit 0.137 on short). Only 14–29 of 108 short outputs stay identical to
+exact (row 17). Triton and altsplit are equivalent exact-path variants, yet they differ from each other by
+−0.011 ± 0.013 (short) and −0.004 ± 0.023 (long). On long prompts both moved +0.055 / +0.059 (≈ 2σ) although neither
+can be better than exact. That is the realization noise of a 40-prompt set, and row (+0.028) is inside it. §5's
+−0.041 on 12 prompts is a draw of the same kind: on those 12 prompts row − altsplit is −0.066 ± 0.035 (1.9σ), and on
+the other 96 row is +0.010.
+
+**Speed.**
+- **Short prompts:** e2e 180.5 tok/s exact = 180.5 row (Triton 179.8); decode 190.6 / 190.6.
+- **Long (8k–32k):** TTFT 3.15 → 3.08 s (32k: 5.72 → 5.54 s, −3%); e2e 81.9 → 83.1 tok/s; decode 165.3 → 166.8
+  (τ noise).
+- **Needle prompts:** TTFT 32k 5.83 → 5.63 s, 128k 36.3 → 33.4 s (−8%, consistent with §0's +15.9% prefill).
+
+### 7.3 Quality: teacher-forced KL / top-1 over the generated continuations vs the exact path
+
+| set (positions) | row KL / top-1 | Triton KL / top-1 | altsplit KL / top-1 | KL row − Triton (paired) |
+|---|---|---|---|---|
+| short (55,296) | 3.76e-4 / 0.9955 | 3.58e-4 / 0.9951 | 2.62e-4 / 0.9963 | +1.8e-5 ± 2.7e-5 |
+| long 8k–32k (20,480) | 4.22e-4 / 0.9931 | 4.26e-4 / 0.9933 | 4.01e-4 / 0.9932 | −4.2e-6 ± 1.1e-5 |
+| needle 32k (768) | 5.0e-3 / 0.990 | 4.8e-3 / 0.987 | 4.1e-3 / 0.995 | +2.2e-4 ± 8.4e-4 |
+| needle 128k (576) | 8.0e-3 / 0.983 | 8.4e-3 / 0.983 | 7.2e-3 / 0.986 | −4.7e-4 ± 1.2e-3 |
+
+- **KL.** Mean KL in nats; ± is the sem over prompts.
+- **Continuation NLL.** The change in NLL of the exact continuation is +0.0001 (short) and +0.0002 (long) for row,
+  vs +0.0001 / +0.0005 for Triton.
+- **Where row's KL is above Triton.** The short-set row KL is +1.1e-4 ± 7e-5 above altsplit (1.6σ), driven by a few
+  code prompts (median prompt KL: row 1.19e-4, Triton 1.23e-4, altsplit 1.25e-4). Against Triton it is equal on
+  every set.
+- **Max KL.** The largest single-position KL is 0.60 for row and 0.86 for Triton.
+- **Needle sets.** KL is higher on the needle sets because the 48-token continuation is mostly the post-answer
+  segment after the EOS token.
+
+### 7.4 Long-context retrieval (needle in a haystack)
+- **Pass rate.** 28/28 for every variant: 16 at 32k and 12 at 128k, with depths 10–95%. The distractor value was
+  never given.
+- **Answer NLL** (teacher-forced, nats/token):
+
+| | exact | row | Triton | altsplit |
+|---|---|---|---|---|
+| 32k | 0.084 | 0.092 | 0.090 | 0.087 |
+| 128k | 0.098 | 0.095 | 0.100 | 0.093 |
+
+  All within the yardstick spread.
+- **Limit.** The test is easy for this model, so it bounds gross regressions only. The continuous metrics in §7.3
+  are the sensitive ones.
+
+### 7.5 Recommendation
+Int8 row does not change MTP acceptance or output quality by any amount we can detect. On 148 prompts the effect is
++0.011 ± 0.011 τ (95% CI −0.010…+0.032, i.e. at most −0.3% of τ); the equivalent exact-path variants sit at
++0.014 / +0.023. KL / top-1 match the Triton yardstick at every length, and retrieval at 128k is unaffected. The
+measurable effect is prefill: +5.7% at 32k and +15.9% at 128k (TTFT −3% at 32k and −8% at 128k end to end).
+**Enabling `EXL3_QATTN_PF_Q8=row` by default is supported by the data.** It is a numerics change and not
+bit-identical, so the `bench correctness` reference would need regenerating with it, as was done (and rolled back)
+in §4.

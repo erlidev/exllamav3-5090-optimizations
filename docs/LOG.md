@@ -661,3 +661,24 @@ noise), verdict (kept / reverted / neutral), commit.
   default + reference regenerated, rolled back; reference unchanged). Left as a switch for the user.
 - Final default: v3 exact. correctness --strict PASS; quick suite decode/S=5/MTP +0.2..+0.3% neutral, MTP outputs
   identical. GPU idle (0%, 35-44 C) before each batch; container exl3opt-drafts.
+
+## 2026-10-06 — 22 §7: paired acceptance / quality study of int8-row prefill q (EXL3_QATTN_PF_Q8=row)
+- Hypothesis: the §5 12-prompt tau shift (-0.041 +- 0.023, 1.8 sem) is realization noise from reshuffled greedy
+  continuations, not a bias; expected |dtau| < 0.02 on a large paired set, inside the exact-path yardsticks.
+- Tool: bench/accept_study.py (+ .sh, data/accept_prompts.json): 108 short (12 spec + 96 new: code / reasoning /
+  chat / 2k-6k docs), 40 long (8k-32k prose/code), 28 needle (32k / 128k, needle + distractor). MTP4 greedy x 512 at
+  the production spec config, variants exact / row / triton / altsplit (split count 1<->2) / exact2 switched
+  in-process per prompt (rotated order); teacher-forced KL / top-1 / NLL over the exact continuation.
+- Sanity: exact2 == exact tokens 108/108, teacher-forced logits bit-exact 148/148; the 12 spec prompts reproduce
+  section 5's separate-process numbers exactly (pooled tau 3.291 / 3.235 / 3.256).
+- dtau vs exact (mean +- sem): short 108 row +0.004 +- 0.012 (Triton -0.001, altsplit +0.009); 96 new short row
+  +0.010 +- 0.013; long 40 row +0.028 +- 0.022 (Triton +0.055, altsplit +0.059); short+long 148 row +0.011 +- 0.011
+  (Triton +0.014, altsplit +0.023). Per-prompt dtau sd 0.12-0.18 for every variant; Triton - altsplit -0.011 +- 0.013.
+- KL / top-1 vs exact: short row 3.76e-4 / 0.9955, Triton 3.58e-4 / 0.9951, altsplit 2.62e-4 / 0.9963; long
+  4.22e-4 / 0.9931, 4.26e-4 / 0.9933, 4.01e-4 / 0.9932; dNLL of continuation +0.0001-0.0005 for all.
+- Needle: 28/28 pass for every variant (32k and 128k), distractor never given; answer NLL within yardsticks.
+- Speed: short e2e 180.5 = 180.5 tok/s; long TTFT 3.15 -> 3.08 s; 128k TTFT 36.3 -> 33.4 s.
+- Conclusion: no measurable acceptance or quality loss -> int8 row is safe to enable by default (user decision;
+  default unchanged in code). GPU idle before, 43-68 C, container exl3opt-drafts, 2 h 25 min. Results on the server
+  in results/accept/r22b_* (not pulled: the local rsync pull was not permitted in this session).
+
