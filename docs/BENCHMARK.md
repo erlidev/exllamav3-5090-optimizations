@@ -386,3 +386,15 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
 - Toggles: `EXL3_QATTN_PF_V3=0` (v2 everywhere), `EXL3_QATTN_PF_Q8=row|g32` (int8 q, v3 at every length; default
   exact), `EXL3_QATTN_PF3_CFG=2` (experiment: 2-stage exact layout with a separate fp16 V tile).
 - `results/kernels/r22_sass_hist.sh OBJ FUNC`: instruction histogram of a kernel's main loop from `cuobjdump -sass`.
+- `python -m bench.accept_study gen --set short|long|needle --out F.jsonl [--variants exact,row,triton,altsplit,exact2]`
+  (22 §7): paired MTP4 acceptance of prefill attention variants. Production spec config (`bench.spec.load_spec`, stock
+  Generator, greedy, no stop conditions); every prompt runs every variant in one process, switched in-process, order
+  rotated per prompt; per prompt and variant: tokens, tau, wall / TTFT / decode tok/s, identity vs exact (needle set:
+  answer text, pass / distractor). Prompt sets in `bench/data/accept_prompts.json`: `short` = the 12 spec prompts + 96
+  (code, reasoning, chat, 2k-6k documents), `long` = 40 documents of 8k-32k (prose / code), `needle` = 16 at 32k + 12 at
+  128k (needle + similar distractor). Variants: `exact`, `exact2` (determinism), `row`, `g32`, `triton` (Triton
+  prefill), `altsplit` (exact kernel at a different key-split count: merge order only). Resumable (JSONL).
+- `python -m bench.accept_study kl --gen F.jsonl --out F_kl.jsonl`: teacher-forced full-vocab KL(exact || variant),
+  top-1 and NLL over the exact variant's generated continuation (prompt prefill with the variant, then MTP-verify-shaped
+  5-row windows). `python -m bench.accept_study summary FILES` (local): paired tables (mean dtau ± sem, z, row minus
+  each yardstick). `bash bench/accept_study.sh` (detached; `STAGES`, `TAG`) runs all six stages + an nvidia-smi log.

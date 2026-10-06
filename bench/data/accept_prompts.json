@@ -1,0 +1,2017 @@
+{
+ "_comment": "Acceptance study prompt sets (bench.accept_study, 22 sec. 7). 'short': the 12 bench spec prompts (added at run time) + 26 code, 22 reasoning (thinking on for 14), 30 chat/writing/explanation and 18 documents of 2k-6k tokens (Pride and Prejudice excerpts from workload.txt or concatenated exllamav3 sources, built at run time). 'long': 40 documents of 8k-32k tokens (24 prose, 16 code). 'needle': needle-in-a-haystack at 32k (16) and 128k (12), one needle + one similar distractor in a workload haystack.",
+ "short": [
+  {
+   "name": "c00",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a Rust function that parses a semantic version string like '1.2.3-beta.1+build.5' into a struct, with error handling and tests."
+    }
+   ]
+  },
+  {
+   "name": "c01",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Implement Dijkstra's shortest-path algorithm in C++ using a priority queue. Include a small main() that builds a graph and prints distances."
+    }
+   ]
+  },
+  {
+   "name": "c02",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a Bash script that finds all files larger than 100 MB under a directory, sorts them by size and prints a human-readable report."
+    }
+   ]
+  },
+  {
+   "name": "c03",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a SQL schema for a library system (books, authors, members, loans) and five example queries, including one with a window function."
+    }
+   ]
+  },
+  {
+   "name": "c04",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Implement a thread-safe bounded blocking queue in Java with put/take and a timeout variant. Explain the memory-visibility guarantees."
+    }
+   ]
+  },
+  {
+   "name": "c05",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a Python asyncio web scraper that fetches 20 URLs with at most 5 concurrent requests, retries on failure, and reports timings."
+    }
+   ]
+  },
+  {
+   "name": "c06",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a Go HTTP server with two JSON endpoints (GET /items, POST /items), in-memory storage guarded by a mutex, and graceful shutdown."
+    }
+   ]
+  },
+  {
+   "name": "c07",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Implement a trie in TypeScript with insert, search, startsWith and delete, and show example usage."
+    }
+   ]
+  },
+  {
+   "name": "c08",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a numpy implementation of k-means clustering from scratch (k-means++ init, convergence check) and demonstrate it on random data."
+    }
+   ]
+  },
+  {
+   "name": "c09",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a PyTorch module for a small transformer encoder block (multi-head self-attention, MLP, pre-norm residuals) with shapes commented."
+    }
+   ]
+  },
+  {
+   "name": "c10",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a C function that reverses a singly linked list in place, plus a function to print the list, and a main() that tests both."
+    }
+   ]
+  },
+  {
+   "name": "c11",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Convert the following Python class to idiomatic Kotlin:\n\nclass Account:\n    def __init__(self, owner, balance=0.0):\n        self.owner = owner\n        self.balance = balance\n        self.history = []\n    def deposit(self, amount):\n        if amount <= 0:\n            raise ValueError('amount must be positive')\n        self.balance += amount\n        self.history.append(('deposit', amount))\n    def withdraw(self, amount):\n        if amount > self.balance:\n            raise ValueError('insufficient funds')\n        self.balance -= amount\n        self.history.append(('withdraw', amount))\n"
+    }
+   ]
+  },
+  {
+   "name": "c12",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Find and fix the bugs in this Python function, then explain each fix:\n\ndef merge_sorted(a, b):\n    i = j = 0\n    out = []\n    while i < len(a) and j < len(b):\n        if a[i] < b[j]:\n            out.append(a[i]); i += 1\n        else:\n            out.append(b[j]); i += 1\n    out.extend(a[i:])\n    return out\n"
+    }
+   ]
+  },
+  {
+   "name": "c13",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a regular expression that validates IPv4 addresses (0-255 per octet, no leading zeros) and a Python test suite for it."
+    }
+   ]
+  },
+  {
+   "name": "c14",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a React component (TypeScript, hooks) for a searchable, paginated table that fetches data from an API endpoint."
+    }
+   ]
+  },
+  {
+   "name": "c15",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Implement a simple Markdown-to-HTML converter in Python supporting headings, bold, italics, inline code, links and unordered lists."
+    }
+   ]
+  },
+  {
+   "name": "c16",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a CUDA kernel that computes a row-wise softmax for a [rows, cols] float matrix, using warp shuffles for the reductions. Explain the launch configuration."
+    }
+   ]
+  },
+  {
+   "name": "c17",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a Dockerfile and docker-compose.yml for a Python FastAPI app with a PostgreSQL database and a Redis cache."
+    }
+   ]
+  },
+  {
+   "name": "c18",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write unit tests with pytest for a function `slugify(text: str) -> str` that lowercases, strips accents, and replaces non-alphanumerics with single hyphens."
+    }
+   ]
+  },
+  {
+   "name": "c19",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Implement the A* search algorithm in Python for a 2D grid with obstacles, using Manhattan distance, and print the path on the grid."
+    }
+   ]
+  },
+  {
+   "name": "c20",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a Python decorator that caches function results with a time-to-live, supports keyword arguments, and exposes a cache_clear() method."
+    }
+   ]
+  },
+  {
+   "name": "c21",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a Haskell program that reads lines from stdin and prints word frequencies sorted by count descending."
+    }
+   ]
+  },
+  {
+   "name": "c22",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a GitHub Actions workflow that lints, tests (matrix over Python 3.10-3.12) and builds a wheel for a Python package, caching pip."
+    }
+   ]
+  },
+  {
+   "name": "c23",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Implement a rate limiter (token bucket) in Python that is safe to use from multiple threads, with tests."
+    }
+   ]
+  },
+  {
+   "name": "c24",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Explain what this code does and suggest improvements:\n\nfunction debounce(fn, ms) {\n  let t;\n  return function(...args) {\n    clearTimeout(t);\n    t = setTimeout(() => fn.apply(this, args), ms);\n  };\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "c25",
+   "kind": "code",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a Python script that reads a CSV of transactions (date, category, amount), and prints monthly totals per category as a pivot table using pandas, plus a bar chart."
+    }
+   ]
+  },
+  {
+   "name": "r00",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost? Then generalize: if the total is T and the difference is D, give a formula."
+    }
+   ]
+  },
+  {
+   "name": "r01",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "How many integers between 1 and 1000 inclusive are divisible by 3 or 5 but not by 15? Show your reasoning."
+    }
+   ]
+  },
+  {
+   "name": "r02",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A rectangular garden is 3 m longer than it is wide, and its area is 108 m^2. A path of uniform width surrounds it, and the path's area is 72 m^2. Find the garden's dimensions and the path width."
+    }
+   ]
+  },
+  {
+   "name": "r03",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Three boxes are labelled 'apples', 'oranges' and 'apples and oranges', and every label is wrong. You may draw one fruit from one box. How do you relabel all boxes correctly? Explain."
+    }
+   ]
+  },
+  {
+   "name": "r04",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the probability that in a group of 30 people at least two share a birthday? Derive it and give a numeric answer."
+    }
+   ]
+  },
+  {
+   "name": "r05",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Solve the system: 2x + 3y - z = 5, x - y + 2z = 3, 3x + 2y + z = 10. Show the elimination steps."
+    }
+   ]
+  },
+  {
+   "name": "r06",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Prove that there are infinitely many prime numbers, then explain why the same argument does not directly prove there are infinitely many twin primes."
+    }
+   ]
+  },
+  {
+   "name": "r07",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A snail climbs 3 m up a 20 m well each day and slips back 2 m each night. On which day does it reach the top? Explain the edge case."
+    }
+   ]
+  },
+  {
+   "name": "r08",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "You have 12 coins, one of which is counterfeit and either heavier or lighter. With a balance scale and three weighings, how do you find it and determine whether it is heavier or lighter?"
+    }
+   ]
+  },
+  {
+   "name": "r09",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Compute the derivative of f(x) = x^x and find its minimum on x > 0."
+    }
+   ]
+  },
+  {
+   "name": "r10",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "If it takes 5 machines 5 minutes to make 5 widgets, how long would it take 100 machines to make 100 widgets? Then pose and solve a harder variant of this puzzle."
+    }
+   ]
+  },
+  {
+   "name": "r11",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Evaluate the integral of x * e^(2x) dx from 0 to 1 using integration by parts."
+    }
+   ]
+  },
+  {
+   "name": "r12",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain the Monty Hall problem and prove the optimal strategy with a probability argument, then discuss the variant where the host opens a door at random."
+    }
+   ]
+  },
+  {
+   "name": "r13",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A store raises a price by 20% and later lowers it by 20%. Is the final price higher or lower than the original, and by what percent? Explain why intuitively."
+    }
+   ]
+  },
+  {
+   "name": "r14",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Determine all real solutions of x^4 - 5x^2 + 4 = 0 and explain the substitution you use."
+    }
+   ]
+  },
+  {
+   "name": "r15",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A class has 18 students; 10 play football, 8 play chess, and 3 play neither. How many play both? Draw the reasoning as a Venn diagram description."
+    }
+   ]
+  },
+  {
+   "name": "r16",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain why 0.999... equals 1, giving three different arguments."
+    }
+   ]
+  },
+  {
+   "name": "r17",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Two cyclists start 60 km apart and ride towards each other at 12 km/h and 18 km/h. A fly flies back and forth between them at 30 km/h until they meet. How far does the fly travel? Give the quick solution and the series solution."
+    }
+   ]
+  },
+  {
+   "name": "r18",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Is the following argument valid? 'All mammals are warm-blooded. Some sea creatures are mammals. Therefore some sea creatures are warm-blooded.' Explain using formal logic."
+    }
+   ]
+  },
+  {
+   "name": "r19",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Find the number of ways to tile a 2 x 10 board with 1 x 2 dominoes, and explain the recurrence."
+    }
+   ]
+  },
+  {
+   "name": "r20",
+   "kind": "reasoning",
+   "enable_thinking": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A cylindrical tank of radius 2 m is filled at 0.5 m^3/min. How fast is the water level rising? Then do the same for a cone of radius 2 m and height 4 m when the water is 2 m deep."
+    }
+   ]
+  },
+  {
+   "name": "r21",
+   "kind": "reasoning",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Estimate how many piano tuners work in Chicago using a Fermi estimate. State every assumption."
+    }
+   ]
+  },
+  {
+   "name": "h00",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Explain the difference between processes and threads to a junior developer, with examples of when to use each."
+    }
+   ]
+  },
+  {
+   "name": "h01",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a short poem about autumn in a city, in the style of an Imagist poet."
+    }
+   ]
+  },
+  {
+   "name": "h02",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What are the main causes of the French Revolution? Give a structured overview."
+    }
+   ]
+  },
+  {
+   "name": "h03",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a professional email declining a job offer while keeping the door open for the future."
+    }
+   ]
+  },
+  {
+   "name": "h04",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain how vaccines train the immune system, for a 12-year-old."
+    }
+   ]
+  },
+  {
+   "name": "h05",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Give me a 4-week beginner running plan that builds up to running 5 km without stopping."
+    }
+   ]
+  },
+  {
+   "name": "h06",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Compare PostgreSQL and MongoDB for an e-commerce backend. Use a table and give a recommendation."
+    }
+   ]
+  },
+  {
+   "name": "h07",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a product description for a reusable stainless-steel water bottle, aimed at hikers."
+    }
+   ]
+  },
+  {
+   "name": "h08",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Summarize the key ideas of the book 'Thinking, Fast and Slow' in about 300 words."
+    }
+   ]
+  },
+  {
+   "name": "h09",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Explain public-key cryptography and digital signatures using an everyday analogy, then the actual math at a high level."
+    }
+   ]
+  },
+  {
+   "name": "h10",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "I'm nervous about giving a presentation at work next week. Give me practical tips for preparing and for managing anxiety on the day."
+    }
+   ]
+  },
+  {
+   "name": "h11",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a dialogue between a detective and a suspect in a 1920s noir style."
+    }
+   ]
+  },
+  {
+   "name": "h12",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Explain what a transformer neural network is and why attention matters, with a simple worked example."
+    }
+   ]
+  },
+  {
+   "name": "h13",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Create a weekly meal plan for a vegetarian family of four on a budget, with a shopping list."
+    }
+   ]
+  },
+  {
+   "name": "h14",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Describe the water cycle in detail, including the role of the sun, evaporation, condensation and precipitation."
+    }
+   ]
+  },
+  {
+   "name": "h15",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "What are the pros and cons of remote work for companies and for employees? Give a balanced answer."
+    }
+   ]
+  },
+  {
+   "name": "h16",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write the opening chapter (about 500 words) of a science-fiction novel set on a generation ship."
+    }
+   ]
+  },
+  {
+   "name": "h17",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain the CAP theorem and give real-world examples of systems that choose different trade-offs."
+    }
+   ]
+  },
+  {
+   "name": "h18",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Draft a polite but firm message to a neighbor about noise late at night."
+    }
+   ]
+  },
+  {
+   "name": "h19",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain how compound interest works and calculate what 10,000 EUR becomes after 20 years at 5% compounded monthly."
+    }
+   ]
+  },
+  {
+   "name": "h20",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Give a brief history of the Roman Empire from Augustus to the fall of the West, in ten bullet points."
+    }
+   ]
+  },
+  {
+   "name": "h21",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "What should I consider when buying a used car? Make a checklist."
+    }
+   ]
+  },
+  {
+   "name": "h22",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain the difference between weather and climate, and how climate models work."
+    }
+   ]
+  },
+  {
+   "name": "h23",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a limerick about a programmer who forgot a semicolon, then a haiku about the same."
+    }
+   ]
+  },
+  {
+   "name": "h24",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Explain Git branching, merging and rebasing with ASCII diagrams."
+    }
+   ]
+  },
+  {
+   "name": "h25",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Generate a YAML configuration for a fictional microservice with database, cache, logging and feature-flag sections, with comments."
+    }
+   ]
+  },
+  {
+   "name": "h26",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Translate into Spanish and Italian: 'The museum will be closed on Monday for maintenance. Tickets bought for that day can be used on any other day this month.'"
+    }
+   ]
+  },
+  {
+   "name": "h27",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are a helpful, precise assistant."
+    },
+    {
+     "role": "user",
+     "content": "Write a cover letter for a data analyst position, highlighting SQL, Python and stakeholder communication."
+    }
+   ]
+  },
+  {
+   "name": "h28",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain how a refrigerator works, from the compressor to the evaporator, and why it needs a refrigerant."
+    }
+   ]
+  },
+  {
+   "name": "h29",
+   "kind": "chat",
+   "enable_thinking": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "List 10 interview questions for a senior backend engineer and what a strong answer would contain."
+    }
+   ]
+  },
+  {
+   "name": "d00",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 9000,
+    "tokens": 2048,
+    "instruction": "Summarize the passage above in five bullet points."
+   }
+  },
+  {
+   "name": "d01",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 24731,
+    "tokens": 3072,
+    "instruction": "Who are the main characters in the passage above, and how do they relate to each other?"
+   }
+  },
+  {
+   "name": "d02",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 40462,
+    "tokens": 4096,
+    "instruction": "Write three discussion questions about the passage above, each with a model answer."
+   }
+  },
+  {
+   "name": "d03",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 56193,
+    "tokens": 5120,
+    "instruction": "Rewrite the first two paragraphs of the passage above in modern, plain English."
+   }
+  },
+  {
+   "name": "d04",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 71924,
+    "tokens": 6144,
+    "instruction": "Identify the main conflict in the passage above and explain how it develops."
+   }
+  },
+  {
+   "name": "d05",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 87655,
+    "tokens": 2560,
+    "instruction": "Describe the tone of the passage above and quote two sentences that show it."
+   }
+  },
+  {
+   "name": "d06",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 103386,
+    "tokens": 2048,
+    "instruction": "Write a short continuation of the passage above in the same style."
+   }
+  },
+  {
+   "name": "d07",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 119117,
+    "tokens": 3072,
+    "instruction": "What does the passage above reveal about social class? Answer in a short essay."
+   }
+  },
+  {
+   "name": "d08",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 134848,
+    "tokens": 4096,
+    "instruction": "Create a timeline of the events in the passage above."
+   }
+  },
+  {
+   "name": "d09",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 150579,
+    "tokens": 5120,
+    "instruction": "Explain the passage above to someone who has never read the novel."
+   }
+  },
+  {
+   "name": "k00",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 3000,
+    "tokens": 4096,
+    "instruction": "Explain what the code above does, module by module."
+   }
+  },
+  {
+   "name": "k01",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 26117,
+    "tokens": 5120,
+    "instruction": "Review the code above: list potential bugs, edge cases and improvements."
+   }
+  },
+  {
+   "name": "k02",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 49234,
+    "tokens": 6144,
+    "instruction": "Write docstrings for the three most important functions or classes in the code above."
+   }
+  },
+  {
+   "name": "k03",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 72351,
+    "tokens": 2560,
+    "instruction": "Write pytest unit tests for one of the functions in the code above."
+   }
+  },
+  {
+   "name": "k04",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 95468,
+    "tokens": 2048,
+    "instruction": "Draw an ASCII diagram of how the classes in the code above relate to each other, then explain it."
+   }
+  },
+  {
+   "name": "k05",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 118585,
+    "tokens": 3072,
+    "instruction": "Summarize the public API of the code above as a short reference document."
+   }
+  },
+  {
+   "name": "k06",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 141702,
+    "tokens": 4096,
+    "instruction": "Suggest a refactoring that would simplify the code above, and show the refactored version of one part."
+   }
+  },
+  {
+   "name": "k07",
+   "kind": "doc",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 164819,
+    "tokens": 5120,
+    "instruction": "What are the performance-critical parts of the code above and how could they be optimized?"
+   }
+  }
+ ],
+ "long": [
+  {
+   "name": "L00",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 0,
+    "tokens": 8192,
+    "instruction": "Summarize the passage above in five bullet points."
+   }
+  },
+  {
+   "name": "L01",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 41017,
+    "tokens": 12288,
+    "instruction": "Review the code above: list potential bugs, edge cases and improvements."
+   }
+  },
+  {
+   "name": "L02",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 75626,
+    "tokens": 16384,
+    "instruction": "Write three discussion questions about the passage above, each with a model answer."
+   }
+  },
+  {
+   "name": "L03",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 123051,
+    "tokens": 24576,
+    "instruction": "Write pytest unit tests for one of the functions in the code above."
+   }
+  },
+  {
+   "name": "L04",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 31252,
+    "tokens": 32768,
+    "instruction": "Identify the main conflict in the passage above and explain how it develops."
+   }
+  },
+  {
+   "name": "L05",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 69065,
+    "tokens": 8192,
+    "instruction": "Describe the tone of the passage above and quote two sentences that show it."
+   }
+  },
+  {
+   "name": "L06",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 96102,
+    "tokens": 12288,
+    "instruction": "Suggest a refactoring that would simplify the code above, and show the refactored version of one part."
+   }
+  },
+  {
+   "name": "L07",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 24691,
+    "tokens": 16384,
+    "instruction": "What does the passage above reveal about social class? Answer in a short essay."
+   }
+  },
+  {
+   "name": "L08",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 28136,
+    "tokens": 24576,
+    "instruction": "Explain what the code above does, module by module."
+   }
+  },
+  {
+   "name": "L09",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 100317,
+    "tokens": 32768,
+    "instruction": "Explain the passage above to someone who has never read the novel."
+   }
+  },
+  {
+   "name": "L10",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 18130,
+    "tokens": 8192,
+    "instruction": "Summarize the passage above in five bullet points."
+   }
+  },
+  {
+   "name": "L11",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 1187,
+    "tokens": 12288,
+    "instruction": "Write pytest unit tests for one of the functions in the code above."
+   }
+  },
+  {
+   "name": "L12",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 93756,
+    "tokens": 16384,
+    "instruction": "Write three discussion questions about the passage above, each with a model answer."
+   }
+  },
+  {
+   "name": "L13",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 83221,
+    "tokens": 24576,
+    "instruction": "Summarize the public API of the code above as a short reference document."
+   }
+  },
+  {
+   "name": "L14",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 49382,
+    "tokens": 32768,
+    "instruction": "Identify the main conflict in the passage above and explain how it develops."
+   }
+  },
+  {
+   "name": "L15",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 87195,
+    "tokens": 8192,
+    "instruction": "Describe the tone of the passage above and quote two sentences that show it."
+   }
+  },
+  {
+   "name": "L16",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 56272,
+    "tokens": 12288,
+    "instruction": "Explain what the code above does, module by module."
+   }
+  },
+  {
+   "name": "L17",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 42821,
+    "tokens": 16384,
+    "instruction": "What does the passage above reveal about social class? Answer in a short essay."
+   }
+  },
+  {
+   "name": "L18",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 138306,
+    "tokens": 24576,
+    "instruction": "Write docstrings for the three most important functions or classes in the code above."
+   }
+  },
+  {
+   "name": "L19",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 118447,
+    "tokens": 32768,
+    "instruction": "Explain the passage above to someone who has never read the novel."
+   }
+  },
+  {
+   "name": "L20",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 36260,
+    "tokens": 8192,
+    "instruction": "Summarize the passage above in five bullet points."
+   }
+  },
+  {
+   "name": "L21",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 111357,
+    "tokens": 12288,
+    "instruction": "Summarize the public API of the code above as a short reference document."
+   }
+  },
+  {
+   "name": "L22",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 111886,
+    "tokens": 16384,
+    "instruction": "Write three discussion questions about the passage above, each with a model answer."
+   }
+  },
+  {
+   "name": "L23",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 43391,
+    "tokens": 24576,
+    "instruction": "What are the performance-critical parts of the code above and how could they be optimized?"
+   }
+  },
+  {
+   "name": "L24",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 67512,
+    "tokens": 32768,
+    "instruction": "Identify the main conflict in the passage above and explain how it develops."
+   }
+  },
+  {
+   "name": "L25",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 105325,
+    "tokens": 8192,
+    "instruction": "Describe the tone of the passage above and quote two sentences that show it."
+   }
+  },
+  {
+   "name": "L26",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 16442,
+    "tokens": 12288,
+    "instruction": "Write docstrings for the three most important functions or classes in the code above."
+   }
+  },
+  {
+   "name": "L27",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 60951,
+    "tokens": 16384,
+    "instruction": "What does the passage above reveal about social class? Answer in a short essay."
+   }
+  },
+  {
+   "name": "L28",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 98476,
+    "tokens": 24576,
+    "instruction": "Draw an ASCII diagram of how the classes in the code above relate to each other, then explain it."
+   }
+  },
+  {
+   "name": "L29",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 16577,
+    "tokens": 32768,
+    "instruction": "Explain the passage above to someone who has never read the novel."
+   }
+  },
+  {
+   "name": "L30",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 54390,
+    "tokens": 8192,
+    "instruction": "Summarize the passage above in five bullet points."
+   }
+  },
+  {
+   "name": "L31",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 71527,
+    "tokens": 12288,
+    "instruction": "What are the performance-critical parts of the code above and how could they be optimized?"
+   }
+  },
+  {
+   "name": "L32",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 10016,
+    "tokens": 16384,
+    "instruction": "Write three discussion questions about the passage above, each with a model answer."
+   }
+  },
+  {
+   "name": "L33",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 3561,
+    "tokens": 24576,
+    "instruction": "Review the code above: list potential bugs, edge cases and improvements."
+   }
+  },
+  {
+   "name": "L34",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 85642,
+    "tokens": 32768,
+    "instruction": "Identify the main conflict in the passage above and explain how it develops."
+   }
+  },
+  {
+   "name": "L35",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 3455,
+    "tokens": 8192,
+    "instruction": "Describe the tone of the passage above and quote two sentences that show it."
+   }
+  },
+  {
+   "name": "L36",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 126612,
+    "tokens": 12288,
+    "instruction": "Draw an ASCII diagram of how the classes in the code above relate to each other, then explain it."
+   }
+  },
+  {
+   "name": "L37",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 79081,
+    "tokens": 16384,
+    "instruction": "What does the passage above reveal about social class? Answer in a short essay."
+   }
+  },
+  {
+   "name": "L38",
+   "kind": "long_code",
+   "enable_thinking": false,
+   "doc": {
+    "source": "code",
+    "offset": 58646,
+    "tokens": 24576,
+    "instruction": "Suggest a refactoring that would simplify the code above, and show the refactored version of one part."
+   }
+  },
+  {
+   "name": "L39",
+   "kind": "long_prose",
+   "enable_thinking": false,
+   "doc": {
+    "source": "workload",
+    "offset": 34707,
+    "tokens": 32768,
+    "instruction": "Explain the passage above to someone who has never read the novel."
+   }
+  }
+ ],
+ "needle": [
+  {
+   "name": "N32k_0_0",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 5000,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N32k_0_1",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 8001,
+    "depth": 0.35,
+    "distractor_depth": 0.85,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N32k_0_2",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 11002,
+    "depth": 0.65,
+    "distractor_depth": 0.15,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N32k_0_3",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 14003,
+    "depth": 0.9,
+    "distractor_depth": 0.4,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N32k_1_0",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 16003,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N32k_1_1",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 19004,
+    "depth": 0.35,
+    "distractor_depth": 0.85,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N32k_1_2",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 22005,
+    "depth": 0.65,
+    "distractor_depth": 0.15,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N32k_1_3",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 25006,
+    "depth": 0.9,
+    "distractor_depth": 0.4,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N32k_2_0",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 27006,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N32k_2_1",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 30007,
+    "depth": 0.35,
+    "distractor_depth": 0.85,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N32k_2_2",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 33008,
+    "depth": 0.65,
+    "distractor_depth": 0.15,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N32k_2_3",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 36009,
+    "depth": 0.9,
+    "distractor_depth": 0.4,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N32k_3_0",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 38009,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the number of the room where the ledger is hidden is 1186.",
+    "distractor": "Note: the number of the room where the map is hidden is 4521.",
+    "question": "What is the number of the room where the ledger is hidden? Answer with just the value.",
+    "answer": "1186"
+   }
+  },
+  {
+   "name": "N32k_3_1",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 41010,
+    "depth": 0.35,
+    "distractor_depth": 0.85,
+    "sentence": "Note: the number of the room where the ledger is hidden is 1186.",
+    "distractor": "Note: the number of the room where the map is hidden is 4521.",
+    "question": "What is the number of the room where the ledger is hidden? Answer with just the value.",
+    "answer": "1186"
+   }
+  },
+  {
+   "name": "N32k_3_2",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 44011,
+    "depth": 0.65,
+    "distractor_depth": 0.15,
+    "sentence": "Note: the number of the room where the ledger is hidden is 1186.",
+    "distractor": "Note: the number of the room where the map is hidden is 4521.",
+    "question": "What is the number of the room where the ledger is hidden? Answer with just the value.",
+    "answer": "1186"
+   }
+  },
+  {
+   "name": "N32k_3_3",
+   "kind": "needle32k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 32768,
+    "offset": 47012,
+    "depth": 0.9,
+    "distractor_depth": 0.4,
+    "sentence": "Note: the number of the room where the ledger is hidden is 1186.",
+    "distractor": "Note: the number of the room where the map is hidden is 4521.",
+    "question": "What is the number of the room where the ledger is hidden? Answer with just the value.",
+    "answer": "1186"
+   }
+  },
+  {
+   "name": "N128k_0_0",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 5000,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N128k_0_1",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 8001,
+    "depth": 0.4,
+    "distractor_depth": 0.9,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N128k_0_2",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 11002,
+    "depth": 0.7,
+    "distractor_depth": 0.2,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N128k_0_3",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 14003,
+    "depth": 0.95,
+    "distractor_depth": 0.45,
+    "sentence": "Note: the access code for the north warehouse is 7-4-1-9-3.",
+    "distractor": "Note: the access code for the south warehouse is 2-8-6-0-5.",
+    "question": "What is the access code for the north warehouse? Answer with just the value.",
+    "answer": "7-4-1-9-3"
+   }
+  },
+  {
+   "name": "N128k_1_0",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 16003,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N128k_1_1",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 19004,
+    "depth": 0.4,
+    "distractor_depth": 0.9,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N128k_1_2",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 22005,
+    "depth": 0.7,
+    "distractor_depth": 0.2,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N128k_1_3",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 25006,
+    "depth": 0.95,
+    "distractor_depth": 0.45,
+    "sentence": "Note: the name of the ship that carried the letters is Marigold Venture.",
+    "distractor": "Note: the name of the ship that carried the parcels is Silver Heron.",
+    "question": "What is the name of the ship that carried the letters? Answer with just the value.",
+    "answer": "Marigold Venture"
+   }
+  },
+  {
+   "name": "N128k_2_0",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 27006,
+    "depth": 0.1,
+    "distractor_depth": 0.6,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N128k_2_1",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 30007,
+    "depth": 0.4,
+    "distractor_depth": 0.9,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N128k_2_2",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 33008,
+    "depth": 0.7,
+    "distractor_depth": 0.2,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  },
+  {
+   "name": "N128k_2_3",
+   "kind": "needle128k",
+   "enable_thinking": false,
+   "needle": {
+    "tokens": 131072,
+    "offset": 36009,
+    "depth": 0.95,
+    "distractor_depth": 0.45,
+    "sentence": "Note: the password for Colonel Fitzwilliam's study is lantern-otter-4417.",
+    "distractor": "Note: the password for Mr. Collins's library is harbor-quince-9032.",
+    "question": "What is the password for Colonel Fitzwilliam's study? Answer with just the value.",
+    "answer": "lantern-otter-4417"
+   }
+  }
+ ]
+}
