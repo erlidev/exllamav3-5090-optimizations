@@ -103,8 +103,11 @@ def op_ours(stack, name):
         if mod == "gdn" and lin in ("in_proj_b", "in_proj_a", "in_proj_ba"):
             return layer, ltype, "gdn:in_proj_ba(fp16)"
         return layer, ltype, lin_part(lin)
+    # grouped sibling GEMMs (20): the module launches quant / rebuild / igemm_grp itself, outside any Linear range
+    if mod in ("attn", "gdn") and ("quant_act" in n or "reconstruct_int8" in n or "igemm" in n):
+        return layer, ltype, lin_part("qkv_proj" if mod == "attn" else "in_proj_qkvz")
     if mod == "mlp":
-        if "silu" in n or "act_mul" in n or "swiglu" in n and "gemm" not in n:
+        if ("silu" in n or "act_mul" in n or "swiglu" in n and "gemm" not in n) and "quant_act" not in n:
             return layer, ltype, "mlp:act_mul"
         if "quant_act" in n or "reconstruct" in n or "gemm" in n:
             return layer, ltype, lin_part("gate_up")
