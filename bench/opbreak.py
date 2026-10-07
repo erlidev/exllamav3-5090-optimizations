@@ -83,8 +83,10 @@ def install_nvtx():
     from exllamav3.modules import transformer, attn, gated_delta_net, mlp, linear, rmsnorm, gated_rmsnorm
     push, pop = torch.cuda.nvtx.range_push, torch.cuda.nvtx.range_pop
 
-    def wrap(cls, kind):
-        orig = cls.forward
+    def wrap(cls, kind, name = "forward"):
+        orig = getattr(cls, name, None)
+        if orig is None:
+            return
 
         def f(self, *a, **k):
             push(f"{kind}:{getattr(self, 'key', '?')}")
@@ -92,7 +94,7 @@ def install_nvtx():
                 return orig(self, *a, **k)
             finally:
                 pop()
-        cls.forward = f
+        setattr(cls, name, f)
 
     wrap(transformer.TransformerBlock, "blk")
     wrap(attn.Attention, "attn")
@@ -101,6 +103,12 @@ def install_nvtx():
     wrap(linear.Linear, "lin")
     wrap(rmsnorm.RMSNorm, "norm")
     wrap(gated_rmsnorm.GatedRMSNorm, "gnorm")
+    # INT8 prefill fusions (23): entry points that bypass the forward()s above
+    from exllamav3.modules.quant import exl3
+    wrap(mlp.GatedMLP, "mlp", "forward_resid")
+    wrap(rmsnorm.RMSNorm, "norm", "forward_q8")
+    wrap(gated_rmsnorm.GatedRMSNorm, "gnorm", "forward_q8")
+    wrap(exl3.LinearEXL3, "lin", "forward_int8_q")
 
 
 def capture(args):
