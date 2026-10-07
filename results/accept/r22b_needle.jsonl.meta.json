@@ -1,0 +1,102 @@
+{
+ "set": "needle",
+ "variants": [
+  "exact",
+  "row",
+  "triton",
+  "altsplit"
+ ],
+ "tokens": 48,
+ "cache_size": 153600,
+ "env": {
+  "git": {
+   "commit": "191d9bed83c4c0ed2b1ccf3ed6001281ea3d90a5",
+   "dirty_files": 3,
+   "diff_hash": "948a65a06d065c1e",
+   "synced_at": "2026-10-06T19:26:25Z",
+   "source": "sync.sh"
+  },
+  "exllamav3_source_hash": "3abd3ed2295882e0",
+  "hostname": "3994bcfc49ba",
+  "env": {
+   "EXL3OPT_INT8_POLICY_EFFECTIVE": "none",
+   "EXLLAMAV3_TUNE_CACHE": "/cache/exllamav3-autotune",
+   "MAX_JOBS": "12",
+   "PYTHONPATH": "/workspace/exllamav3:/workspace",
+   "PYTORCH_CUDA_ALLOC_CONF": "backend:cudaMallocAsync",
+   "TORCH_CUDA_ARCH_LIST": "12.0",
+   "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions",
+   "TRITON_CACHE_DIR": "/cache/triton"
+  },
+  "prefill_int8": {
+   "env_on": true,
+   "override": null,
+   "fp16_patterns": [],
+   "active_on_device0": true,
+   "policy": "none",
+   "policy_file": null
+  },
+  "versions": {
+   "python": "3.12.3",
+   "torch": "2.11.0+cu130",
+   "torch_cuda": "13.0",
+   "nvcc": [
+    "Build cuda_13.2.r13.2/compiler.37434383_0"
+   ],
+   "triton": "3.6.0",
+   "fla": "0.5.2",
+   "flash_attn": null,
+   "tokenizers": "0.23.2",
+   "numpy": "2.5.3",
+   "exllamav3": "1.5.4",
+   "device": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "cc": "12.0",
+    "sms": 170,
+    "mem_gb": 31.36
+   }
+  }
+ },
+ "gpu_before": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P0",
+  "clocks.sm": "2820",
+  "clocks.mem": "14501",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "99.05",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "54",
+  "fan.speed": "62",
+  "memory.used": "2",
+  "memory.total": "32607",
+  "utilization.gpu": "0",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000000",
+  "compute_apps": []
+ },
+ "gpu_after": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P1",
+  "clocks.sm": "2662",
+  "clocks.mem": "14301",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "460.14",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "63",
+  "fan.speed": "67",
+  "memory.used": "22844",
+  "memory.total": "32607",
+  "utilization.gpu": "98",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000004",
+  "compute_apps": [
+   "58882, python, 22830 MiB"
+  ]
+ }
+}

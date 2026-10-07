@@ -1,0 +1,2344 @@
+{
+ "kind": "mtp_profile",
+ "timestamp": "20261005T080818Z",
+ "tag": "r16-5a",
+ "argv": [
+  "--contexts",
+  "0",
+  "--attrib-rounds",
+  "4",
+  "--tag",
+  "r16-5a"
+ ],
+ "env": {
+  "git": {
+   "commit": "5f5d40845e8b3b1826ec5fb21e725d5c8a7d3f6e",
+   "dirty_files": 6,
+   "diff_hash": "2cb7944b93148a4e",
+   "synced_at": "2026-10-05T08:07:06Z",
+   "source": "sync.sh"
+  },
+  "exllamav3_source_hash": "72d4dfebf430e77d",
+  "hostname": "3994bcfc49ba",
+  "env": {
+   "EXL3OPT_INT8_POLICY_EFFECTIVE": "none",
+   "EXL3_FWD_GRAPH_DEBUG": "1",
+   "MAX_JOBS": "12",
+   "PYTHONPATH": "/workspace/exllamav3:/workspace",
+   "TORCH_CUDA_ARCH_LIST": "12.0",
+   "TORCH_EXTENSIONS_DIR": "/cache/torch_extensions",
+   "TRITON_CACHE_DIR": "/cache/triton"
+  },
+  "prefill_int8": {
+   "env_on": true,
+   "override": null,
+   "fp16_patterns": [],
+   "wcache_budget_gb": 0.0,
+   "wcache_used_gb": {},
+   "active_on_device0": true,
+   "policy": "none",
+   "policy_file": null
+  },
+  "versions": {
+   "python": "3.12.3",
+   "torch": "2.11.0+cu130",
+   "torch_cuda": "13.0",
+   "nvcc": [
+    "Build cuda_13.2.r13.2/compiler.37434383_0"
+   ],
+   "triton": "3.6.0",
+   "fla": "0.5.2",
+   "flash_attn": null,
+   "tokenizers": "0.23.2",
+   "numpy": "2.5.3",
+   "exllamav3": "1.5.4",
+   "device": {
+    "name": "NVIDIA GeForce RTX 5090",
+    "cc": "12.0",
+    "sms": 170,
+    "mem_gb": 31.36
+   }
+  }
+ },
+ "gpu_before": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P8",
+  "clocks.sm": "210",
+  "clocks.mem": "405",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "27.36",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "39",
+  "fan.speed": "30",
+  "memory.used": "4",
+  "memory.total": "32607",
+  "utilization.gpu": "0",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000000",
+  "compute_apps": []
+ },
+ "vram": {
+  "draft": "mtp",
+  "cache_size": 153600,
+  "max_history": 4,
+  "recurrent_replay": true,
+  "recurrent_history_bytes": {
+   "0": 154927104,
+   "1": 157903872,
+   "2": 159883776,
+   "3": 161863680,
+   "4": 163843584,
+   "5": 165823488,
+   "6": 167803392,
+   "7": 169783296,
+   "8": 171763200
+  },
+  "load_delta_target": 20251185152,
+  "load_delta_draft": 669894144,
+  "target_cache_kv": 5347737600,
+  "target_recurrent_states": 163843584,
+  "target_weights": 14739603968,
+  "draft_cache_kv": 334233600,
+  "draft_cache_bytes_per_token": 2176.0,
+  "draft_weights": 335660544,
+  "mem_start": {
+   "allocated": 0,
+   "reserved": 0,
+   "device_used": 531890176
+  },
+  "mem_loaded": {
+   "allocated": 20921079296,
+   "reserved": 20973617152,
+   "device_used": 21660696576
+  },
+  "mem_after_warmup": {
+   "allocated": 21092467200,
+   "reserved": 21583888384,
+   "device_used": 22304522240
+  },
+  "load_time_s": 3.1,
+  "warmup_time_s": 0.87,
+  "draft_bpw_layer": 4.005
+ },
+ "bytes": {
+  "target": {
+   "embed_tokens": 0,
+   "gdn": 3155940352,
+   "mlp": 9623437312,
+   "norms": 1310720,
+   "attn": 968638464,
+   "norm": 10240,
+   "lm_head": 795130880
+  },
+  "draft": {
+   "mtp": 26265600,
+   "attn": 52511744,
+   "mlp": 133828608,
+   "norms": 20480,
+   "norm": 10240
+  }
+ },
+ "contexts": [
+  {
+   "context": 0,
+   "prompt_tokens": 77,
+   "prefill_s": 0.11855400097556412,
+   "timer": {
+    "rounds": 80,
+    "tokens": 315,
+    "tau": 3.9375,
+    "accepted_hist": [
+     8,
+     5,
+     14,
+     10,
+     43
+    ],
+    "tok_s": 222.01427904120487,
+    "round_ms_mean": 17.73534574895166,
+    "phase_ms_mean": {
+     "ckpt": 0.0012,
+     "d.fixup": 0.0795,
+     "d.fwd0": 0.0908,
+     "d.fwd1": 0.0759,
+     "d.fwd2": 0.0693,
+     "d.fwd3": 0.0675,
+     "d.head0": 0.0196,
+     "d.head1": 0.0144,
+     "d.head2": 0.0133,
+     "d.head3": 0.0127,
+     "draft": 3.0601,
+     "gen": 14.6619,
+     "round": 17.7301,
+     "v.fwd": 1.5424,
+     "v.rewind": 0.132,
+     "v.sample": 0.0385,
+     "wall": 17.7324
+    },
+    "phase_ms_median": {
+     "ckpt": 0.0012,
+     "d.fixup": 0.085,
+     "d.fwd0": 0.0891,
+     "d.fwd1": 0.0755,
+     "d.fwd2": 0.0689,
+     "d.fwd3": 0.0669,
+     "d.head0": 0.0195,
+     "d.head1": 0.0143,
+     "d.head2": 0.0131,
+     "d.head3": 0.0126,
+     "draft": 3.0648,
+     "gen": 14.6716,
+     "round": 17.7451,
+     "v.fwd": 1.5403,
+     "v.rewind": 0.1319,
+     "v.sample": 0.0439,
+     "wall": 17.7475
+    }
+   },
+   "prof": {
+    "rounds_profiled": 30,
+    "rounds_used": 28,
+    "gpu_period_ms": 18.2251,
+    "cpu_round_ms_median": 18.1897,
+    "busy_ms": 17.043,
+    "idle_ms": 1.1822,
+    "phases": {
+     "draft": {
+      "gpu_busy_ms": 0.0102,
+      "gpu_idle_before_ms": 0.0329,
+      "kernel_ms": 0.0102,
+      "gpu_ops": 12.0,
+      "cpu_range_ms": 3.0562,
+      "idle_gaps_ms": {
+       "<5us": 0.0095,
+       "5-20us": 0.0014,
+       ">=100us": 0.0219
+      },
+      "kcat_ms": {
+       "copy": 0.0067,
+       "norm_elem": 0.0035
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 0.0,
+      "sync_calls": {
+       "cudaStreamSynchronize": {
+        "calls": 1.0,
+        "ms": 2.163
+       },
+       "cudaMemcpyAsync": {
+        "calls": 9.0,
+        "ms": 0.0307
+       }
+      },
+      "api_ms_total": 2.201,
+      "top_kernels": [
+       {
+        "name": "Memcpy DtoD (Device -> Device)",
+        "ms": 0.005,
+        "count": 5.0,
+        "avg_us": 1.01
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul> >(int, ",
+        "ms": 0.0035,
+        "count": 3.0,
+        "avg_us": 1.16
+       },
+       {
+        "name": "Memcpy HtoD (Pinned -> Device)",
+        "ms": 0.0011,
+        "count": 3.0,
+        "avg_us": 0.36
+       },
+       {
+        "name": "Memcpy DtoH (Device -> Pinned)",
+        "ms": 0.0005,
+        "count": 1.0,
+        "avg_us": 0.54
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "gen": {
+      "gpu_busy_ms": 0.0117,
+      "gpu_idle_before_ms": 0.0099,
+      "kernel_ms": 0.0117,
+      "gpu_ops": 7.9,
+      "cpu_range_ms": 15.1419,
+      "idle_gaps_ms": {
+       "<5us": 0.0078,
+       "5-20us": 0.0021
+      },
+      "kcat_ms": {
+       "copy": 0.0043,
+       "argmax_sample": 0.0034,
+       "norm_elem": 0.0025,
+       "other": 0.0015
+      },
+      "launch_calls": 7.9,
+      "graph_launches": 0.0,
+      "sync_calls": {
+       "cudaDeviceSynchronize": {
+        "calls": 1.0,
+        "ms": 11.4853
+       },
+       "cudaMemcpyAsync": {
+        "calls": 3.93,
+        "ms": 0.0178
+       }
+      },
+      "api_ms_total": 11.5134,
+      "top_kernels": [
+       {
+        "name": "void (anonymous namespace)::fs_partial_argmax_kernel<__half, 0>(__half const*, __half const*, unsigned int const*, float",
+        "ms": 0.0034,
+        "count": 1.0,
+        "avg_us": 3.43
+       },
+       {
+        "name": "Memcpy HtoD (Pinned -> Device)",
+        "ms": 0.0026,
+        "count": 1.93,
+        "avg_us": 1.37
+       },
+       {
+        "name": "(anonymous namespace)::fs_finalize_kernel(ValIdx const*, unsigned long*, int)",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.47
+       },
+       {
+        "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::FillFunctor<c10::Half> >(at::",
+        "ms": 0.0014,
+        "count": 1.0,
+        "avg_us": 1.38
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul> >(int, ",
+        "ms": 0.0012,
+        "count": 0.96,
+        "avg_us": 1.2
+       },
+       {
+        "name": "Memcpy DtoD (Device -> Device)",
+        "ms": 0.0011,
+        "count": 1.0,
+        "avg_us": 1.11
+       },
+       {
+        "name": "Memcpy DtoH (Device -> Pinned)",
+        "ms": 0.0006,
+        "count": 1.0,
+        "avg_us": 0.56
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fwd0": {
+      "gpu_busy_ms": 0.1994,
+      "gpu_idle_before_ms": 0.0445,
+      "kernel_ms": 0.2339,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.1624,
+      "idle_gaps_ms": {
+       "<5us": 0.01,
+       "5-20us": 0.0283,
+       "20-100us": 0.0063
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1598,
+       "gemm_m>1": 0.0342,
+       "norm_elem": 0.0193,
+       "attn": 0.0145,
+       "other": 0.005,
+       "copy": 0.001
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.043,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.097,
+        "count": 2.0,
+        "avg_us": 48.52
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0628,
+        "count": 3.0,
+        "avg_us": 20.93
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0342,
+        "count": 1.0,
+        "avg_us": 34.23
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0071,
+        "count": 1.0,
+        "avg_us": 7.08
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0069,
+        "count": 2.0,
+        "avg_us": 3.43
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0053,
+        "count": 2.0,
+        "avg_us": 2.64
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.005,
+        "count": 1.0,
+        "avg_us": 5.04
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.003,
+        "count": 1.0,
+        "avg_us": 2.98
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0025,
+        "count": 1.0,
+        "avg_us": 2.53
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.11
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0016,
+        "count": 1.0,
+        "avg_us": 1.63
+       },
+       {
+        "name": "void qattn::qattn_decode_combine_kernel<256>(float const*, float const*, __half*, int const*, int, int, int, int, int, i",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.5
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fwd1": {
+      "gpu_busy_ms": 0.206,
+      "gpu_idle_before_ms": 0.0111,
+      "kernel_ms": 0.2401,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.1432,
+      "idle_gaps_ms": {
+       "<5us": 0.0111
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1645,
+       "gemm_m>1": 0.0355,
+       "norm_elem": 0.02,
+       "attn": 0.0153,
+       "other": 0.0039,
+       "copy": 0.0009
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0355,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.0957,
+        "count": 2.0,
+        "avg_us": 47.85
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0688,
+        "count": 3.0,
+        "avg_us": 22.93
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0355,
+        "count": 1.0,
+        "avg_us": 35.53
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0074,
+        "count": 1.0,
+        "avg_us": 7.36
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0069,
+        "count": 2.0,
+        "avg_us": 3.44
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 2.0,
+        "avg_us": 2.85
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0039,
+        "count": 1.0,
+        "avg_us": 3.87
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.93
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.92
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.1
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0018,
+        "count": 1.0,
+        "avg_us": 1.81
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<float>, std::array<char*, 3ul> >(int, at::",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.52
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fwd2": {
+      "gpu_busy_ms": 0.2068,
+      "gpu_idle_before_ms": 0.0112,
+      "kernel_ms": 0.241,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.1365,
+      "idle_gaps_ms": {
+       "<5us": 0.0112
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1648,
+       "gemm_m>1": 0.0356,
+       "norm_elem": 0.0199,
+       "attn": 0.0154,
+       "other": 0.0043,
+       "copy": 0.001
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0332,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.096,
+        "count": 2.0,
+        "avg_us": 48.01
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0687,
+        "count": 3.0,
+        "avg_us": 22.91
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0356,
+        "count": 1.0,
+        "avg_us": 35.62
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0074,
+        "count": 1.0,
+        "avg_us": 7.42
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0068,
+        "count": 2.0,
+        "avg_us": 3.42
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 2.0,
+        "avg_us": 2.86
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0043,
+        "count": 1.0,
+        "avg_us": 4.31
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.93
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.92
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.12
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0018,
+        "count": 1.0,
+        "avg_us": 1.82
+       },
+       {
+        "name": "void qattn::qattn_decode_combine_kernel<256>(float const*, float const*, __half*, int const*, int, int, int, int, int, i",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.5
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fwd3": {
+      "gpu_busy_ms": 0.2059,
+      "gpu_idle_before_ms": 0.0108,
+      "kernel_ms": 0.24,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.1321,
+      "idle_gaps_ms": {
+       "<5us": 0.0108
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1643,
+       "gemm_m>1": 0.0356,
+       "norm_elem": 0.02,
+       "attn": 0.0153,
+       "other": 0.0039,
+       "copy": 0.001
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.033,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.0957,
+        "count": 2.0,
+        "avg_us": 47.83
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0687,
+        "count": 3.0,
+        "avg_us": 22.88
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0356,
+        "count": 1.0,
+        "avg_us": 35.58
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0073,
+        "count": 1.0,
+        "avg_us": 7.33
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0069,
+        "count": 2.0,
+        "avg_us": 3.44
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 2.0,
+        "avg_us": 2.85
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0039,
+        "count": 1.0,
+        "avg_us": 3.87
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.003,
+        "count": 1.0,
+        "avg_us": 2.96
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.92
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.11
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0018,
+        "count": 1.0,
+        "avg_us": 1.82
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<float>, std::array<char*, 3ul> >(int, at::",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.52
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.head0": {
+      "gpu_busy_ms": 0.5006,
+      "gpu_idle_before_ms": 0.0057,
+      "kernel_ms": 0.5041,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0349,
+      "idle_gaps_ms": {
+       "<5us": 0.004,
+       "5-20us": 0.0017
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.498,
+       "argmax_sample": 0.0057,
+       "copy": 0.0004
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0091,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.498,
+        "count": 1.0,
+        "avg_us": 498.0
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0057,
+        "count": 1.0,
+        "avg_us": 5.69
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0004,
+        "count": 1.0,
+        "avg_us": 0.42
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.head1": {
+      "gpu_busy_ms": 0.4995,
+      "gpu_idle_before_ms": 0.0025,
+      "kernel_ms": 0.5029,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0288,
+      "idle_gaps_ms": {
+       "<5us": 0.0025
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.4968,
+       "argmax_sample": 0.0056,
+       "copy": 0.0005
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0075,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.4968,
+        "count": 1.0,
+        "avg_us": 496.81
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0056,
+        "count": 1.0,
+        "avg_us": 5.6
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0005,
+        "count": 1.0,
+        "avg_us": 0.54
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.head2": {
+      "gpu_busy_ms": 0.4987,
+      "gpu_idle_before_ms": 0.002,
+      "kernel_ms": 0.5022,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0282,
+      "idle_gaps_ms": {
+       "<5us": 0.002
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.4963,
+       "argmax_sample": 0.0056,
+       "copy": 0.0003
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0069,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.4963,
+        "count": 1.0,
+        "avg_us": 496.32
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0056,
+        "count": 1.0,
+        "avg_us": 5.59
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0003,
+        "count": 1.0,
+        "avg_us": 0.26
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.head3": {
+      "gpu_busy_ms": 0.4997,
+      "gpu_idle_before_ms": 0.0021,
+      "kernel_ms": 0.5032,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0266,
+      "idle_gaps_ms": {
+       "<5us": 0.0021
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.4973,
+       "argmax_sample": 0.0056,
+       "copy": 0.0003
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0069,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.4973,
+        "count": 1.0,
+        "avg_us": 497.35
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0056,
+        "count": 1.0,
+        "avg_us": 5.55
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0003,
+        "count": 1.0,
+        "avg_us": 0.26
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "v.fwd": {
+      "gpu_busy_ms": 13.884,
+      "gpu_idle_before_ms": 0.703,
+      "kernel_ms": 14.9561,
+      "gpu_ops": 956.0,
+      "cpu_range_ms": 2.979,
+      "idle_gaps_ms": {
+       ">=100us": 0.1547,
+       "5-20us": 0.0213,
+       "20-100us": 0.0016,
+       "<5us": 0.5254
+      },
+      "kcat_ms": {
+       "gemv_m1": 11.7094,
+       "gemm_m>1": 1.3845,
+       "gdn_misc": 0.6339,
+       "norm_elem": 0.5333,
+       "attn": 0.3482,
+       "other": 0.3409,
+       "copy": 0.0057
+      },
+      "launch_calls": 326.0,
+      "graph_launches": 128.0,
+      "sync_calls": {
+       "cudaMemcpyAsync": {
+        "calls": 4.0,
+        "ms": 0.0118
+       }
+      },
+      "api_ms_total": 0.9452,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 5, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 3.9787,
+        "count": 125.0,
+        "avg_us": 31.83
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 5, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 3.0398,
+        "count": 59.0,
+        "avg_us": 51.52
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 5, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 3.0203,
+        "count": 82.0,
+        "avg_us": 36.83
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 5, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 1.5439,
+        "count": 47.0,
+        "avg_us": 32.85
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, true, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, int",
+        "ms": 0.8393,
+        "count": 21.0,
+        "avg_us": 39.97
+       },
+       {
+        "name": "void gdn_record_kernel_128<2, false>(__nv_bfloat16 const*, float const*, __nv_bfloat16 const*, float*, __nv_bfloat16*, i",
+        "ms": 0.3409,
+        "count": 48.0,
+        "avg_us": 7.1
+       },
+       {
+        "name": "void exl3_mgemm_kernel<6, false, false, 2, 16, 32, 128, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.3255,
+        "count": 16.0,
+        "avg_us": 20.34
+       },
+       {
+        "name": "gdn_ba_gemv_kernel(__half const*, __half const*, __half const*, float*, int, int)",
+        "ms": 0.3083,
+        "count": 48.0,
+        "avg_us": 6.42
+       },
+       {
+        "name": "void exl3_mgemm_kernel<5, false, true, 2, 16, 16, 512, 4, 3>(__half const*, unsigned short const**, void*, int, int, int",
+        "ms": 0.2198,
+        "count": 5.0,
+        "avg_us": 43.96
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 4, 1, 1, 3>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.2112,
+        "count": 16.0,
+        "avg_us": 13.2
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.1926,
+        "count": 64.0,
+        "avg_us": 3.01
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.1843,
+        "count": 65.0,
+        "avg_us": 2.84
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "v.rewind": {
+      "gpu_busy_ms": 0.1931,
+      "gpu_idle_before_ms": 0.341,
+      "kernel_ms": 0.1931,
+      "gpu_ops": 2.0,
+      "cpu_range_ms": 0.16,
+      "idle_gaps_ms": {
+       ">=100us": 0.339,
+       "<5us": 0.0005,
+       "5-20us": 0.0015
+      },
+      "kcat_ms": {
+       "other": 0.1869,
+       "rewind": 0.0062
+      },
+      "launch_calls": 2.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0083,
+      "top_kernels": [
+       {
+        "name": "void gdn_replay_kernel_128<false>(StateReplayJobBatch, int, int)",
+        "ms": 0.1869,
+        "count": 1.0,
+        "avg_us": 186.89
+       },
+       {
+        "name": "batched_conv_rewind_kernel(ConvRewindJobBatch)",
+        "ms": 0.0062,
+        "count": 1.0,
+        "avg_us": 6.25
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fixup": {
+      "gpu_busy_ms": 0.1273,
+      "gpu_idle_before_ms": 0.0056,
+      "kernel_ms": 0.1276,
+      "gpu_ops": 15.4,
+      "cpu_range_ms": 0.1404,
+      "idle_gaps_ms": {
+       "<5us": 0.0056
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.0478,
+       "gemm_m>1": 0.0357,
+       "attn": 0.0197,
+       "other": 0.0125,
+       "norm_elem": 0.0103,
+       "copy": 0.0016
+      },
+      "launch_calls": 8.7,
+      "graph_launches": 1.0,
+      "sync_calls": {
+       "cudaMemcpyAsync": {
+        "calls": 0.96,
+        "ms": 0.003
+       }
+      },
+      "api_ms_total": 0.0295,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 4, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0426,
+        "count": 1.71,
+        "avg_us": 24.84
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0357,
+        "count": 0.96,
+        "avg_us": 37.01
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0125,
+        "count": 0.96,
+        "avg_us": 12.99
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 3, 1, 1, 3>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0121,
+        "count": 0.96,
+        "avg_us": 12.5
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 1.93,
+        "avg_us": 2.94
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 3, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0052,
+        "count": 0.21,
+        "avg_us": 24.19
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 0.96,
+        "avg_us": 2.99
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0026,
+        "count": 0.96,
+        "avg_us": 2.7
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 0.96,
+        "avg_us": 2.14
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0016,
+        "count": 0.96,
+        "avg_us": 1.63
+       },
+       {
+        "name": "void qattn::qattn_decode_combine_kernel<256>(float const*, float const*, __half*, int const*, int, int, int, int, int, i",
+        "ms": 0.0014,
+        "count": 0.96,
+        "avg_us": 1.5
+       },
+       {
+        "name": "deinterleave_qg_kernel(uint4 const*, uint4*, uint4*, int, unsigned long)",
+        "ms": 0.001,
+        "count": 0.96,
+        "avg_us": 1.03
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     }
+    },
+    "tau": 4.766666666666667,
+    "accepted_hist": [
+     1,
+     0,
+     0,
+     3,
+     26
+    ]
+   },
+   "attrib": {
+    "rounds_profiled": 4,
+    "rounds_used": 2,
+    "gpu_period_ms": 18.1064,
+    "cpu_round_ms_median": 18.1422,
+    "busy_ms": 16.8705,
+    "idle_ms": 1.2414,
+    "phases": {
+     "draft": {
+      "gpu_busy_ms": 0.0098,
+      "gpu_idle_before_ms": 0.0315,
+      "kernel_ms": 0.0098,
+      "gpu_ops": 12.0,
+      "cpu_range_ms": 3.0407,
+      "idle_gaps_ms": {
+       "5-20us": 0.028,
+       "<5us": 0.0035
+      },
+      "kcat_ms": {
+       "copy": 0.0063,
+       "norm_elem": 0.0035
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 0.0,
+      "sync_calls": {
+       "cudaStreamSynchronize": {
+        "calls": 1.0,
+        "ms": 2.0432
+       },
+       "cudaMemcpyAsync": {
+        "calls": 9.0,
+        "ms": 0.0309
+       }
+      },
+      "api_ms_total": 2.0816,
+      "top_kernels": [
+       {
+        "name": "Memcpy DtoD (Device -> Device)",
+        "ms": 0.005,
+        "count": 5.0,
+        "avg_us": 1.0
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul> >(int, ",
+        "ms": 0.0035,
+        "count": 3.0,
+        "avg_us": 1.16
+       },
+       {
+        "name": "Memcpy HtoD (Pinned -> Device)",
+        "ms": 0.0008,
+        "count": 3.0,
+        "avg_us": 0.27
+       },
+       {
+        "name": "Memcpy DtoH (Device -> Pinned)",
+        "ms": 0.0005,
+        "count": 1.0,
+        "avg_us": 0.51
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "gen": {
+      "gpu_busy_ms": 0.0123,
+      "gpu_idle_before_ms": 0.01,
+      "kernel_ms": 0.0123,
+      "gpu_ops": 8.0,
+      "cpu_range_ms": 15.0272,
+      "idle_gaps_ms": {
+       "<5us": 0.0071,
+       "5-20us": 0.003
+      },
+      "kcat_ms": {
+       "copy": 0.0048,
+       "argmax_sample": 0.0034,
+       "norm_elem": 0.0026,
+       "other": 0.0015
+      },
+      "launch_calls": 8.0,
+      "graph_launches": 0.0,
+      "sync_calls": {
+       "cudaDeviceSynchronize": {
+        "calls": 1.0,
+        "ms": 10.3586
+       },
+       "cudaMemcpyAsync": {
+        "calls": 4.0,
+        "ms": 0.0184
+       }
+      },
+      "api_ms_total": 10.3879,
+      "top_kernels": [
+       {
+        "name": "void (anonymous namespace)::fs_partial_argmax_kernel<__half, 0>(__half const*, __half const*, unsigned int const*, float",
+        "ms": 0.0034,
+        "count": 1.0,
+        "avg_us": 3.44
+       },
+       {
+        "name": "Memcpy HtoD (Pinned -> Device)",
+        "ms": 0.0032,
+        "count": 2.0,
+        "avg_us": 1.58
+       },
+       {
+        "name": "(anonymous namespace)::fs_finalize_kernel(ValIdx const*, unsigned long*, int)",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.46
+       },
+       {
+        "name": "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::FillFunctor<c10::Half> >(at::",
+        "ms": 0.0014,
+        "count": 1.0,
+        "avg_us": 1.39
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctorOnSelf_add<int>, std::array<char*, 2ul> >(int, ",
+        "ms": 0.0012,
+        "count": 1.0,
+        "avg_us": 1.23
+       },
+       {
+        "name": "Memcpy DtoD (Device -> Device)",
+        "ms": 0.0011,
+        "count": 1.0,
+        "avg_us": 1.09
+       },
+       {
+        "name": "Memcpy DtoH (Device -> Pinned)",
+        "ms": 0.0005,
+        "count": 1.0,
+        "avg_us": 0.54
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fwd0": {
+      "gpu_busy_ms": 0.1952,
+      "gpu_idle_before_ms": 0.1058,
+      "kernel_ms": 0.2297,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.2008,
+      "idle_gaps_ms": {
+       "20-100us": 0.053,
+       "5-20us": 0.0429,
+       "<5us": 0.0099
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1579,
+       "gemm_m>1": 0.0323,
+       "norm_elem": 0.0191,
+       "attn": 0.0143,
+       "other": 0.0052,
+       "copy": 0.0009
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.043,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.0968,
+        "count": 2.0,
+        "avg_us": 48.38
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0611,
+        "count": 3.0,
+        "avg_us": 20.38
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0323,
+        "count": 1.0,
+        "avg_us": 32.26
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.007,
+        "count": 1.0,
+        "avg_us": 6.96
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0068,
+        "count": 2.0,
+        "avg_us": 3.41
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0052,
+        "count": 2.0,
+        "avg_us": 2.62
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0052,
+        "count": 1.0,
+        "avg_us": 5.2
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.94
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0025,
+        "count": 1.0,
+        "avg_us": 2.48
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.1
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0016,
+        "count": 1.0,
+        "avg_us": 1.62
+       },
+       {
+        "name": "void qattn::qattn_decode_combine_kernel<256>(float const*, float const*, __half*, int const*, int, int, int, int, int, i",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.52
+       }
+      ],
+      "modules_ms": {
+       "dm.mlp": 0.1308,
+       "dm.attn": 0.0576,
+       "dm.mtp": 0.0231,
+       "m.embed_tokens": 0.0073,
+       "dm.block": 0.0067,
+       "dm.norm": 0.0042
+      },
+      "module_kcat_ms": {
+       "dm.mtp": {
+        "gemv_m1": 0.0169,
+        "norm_elem": 0.0052,
+        "copy": 0.0009
+       },
+       "m.embed_tokens": {
+        "other": 0.0052,
+        "norm_elem": 0.0021
+       },
+       "dm.block": {
+        "norm_elem": 0.0067
+       },
+       "dm.attn": {
+        "gemm_m>1": 0.0323,
+        "attn": 0.0143,
+        "gemv_m1": 0.0111
+       },
+       "dm.mlp": {
+        "gemv_m1": 0.1299,
+        "norm_elem": 0.0009
+       },
+       "dm.norm": {
+        "norm_elem": 0.0042
+       }
+      }
+     },
+     "d.fwd1": {
+      "gpu_busy_ms": 0.2038,
+      "gpu_idle_before_ms": 0.0093,
+      "kernel_ms": 0.2378,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.1722,
+      "idle_gaps_ms": {
+       "<5us": 0.0093
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1632,
+       "gemm_m>1": 0.0341,
+       "norm_elem": 0.0201,
+       "attn": 0.0154,
+       "other": 0.004,
+       "copy": 0.0009
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0362,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.0952,
+        "count": 2.0,
+        "avg_us": 47.59
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.068,
+        "count": 3.0,
+        "avg_us": 22.68
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0341,
+        "count": 1.0,
+        "avg_us": 34.08
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0074,
+        "count": 1.0,
+        "avg_us": 7.41
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0069,
+        "count": 2.0,
+        "avg_us": 3.45
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 2.0,
+        "avg_us": 2.86
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.004,
+        "count": 1.0,
+        "avg_us": 4.05
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.003,
+        "count": 1.0,
+        "avg_us": 2.99
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.94
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.11
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0018,
+        "count": 1.0,
+        "avg_us": 1.79
+       },
+       {
+        "name": "void qattn::qattn_decode_combine_kernel<256>(float const*, float const*, __half*, int const*, int, int, int, int, int, i",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.52
+       }
+      ],
+      "modules_ms": {
+       "dm.mlp": 0.1284,
+       "dm.attn": 0.0645,
+       "dm.mtp": 0.0273,
+       "dm.block": 0.0072,
+       "m.embed_tokens": 0.0062,
+       "dm.norm": 0.0042
+      },
+      "module_kcat_ms": {
+       "dm.mtp": {
+        "gemv_m1": 0.0206,
+        "norm_elem": 0.0057,
+        "copy": 0.0009
+       },
+       "m.embed_tokens": {
+        "other": 0.004,
+        "norm_elem": 0.0021
+       },
+       "dm.block": {
+        "norm_elem": 0.0072
+       },
+       "dm.attn": {
+        "gemm_m>1": 0.0341,
+        "attn": 0.0154,
+        "gemv_m1": 0.0151
+       },
+       "dm.mlp": {
+        "gemv_m1": 0.1276,
+        "norm_elem": 0.0008
+       },
+       "dm.norm": {
+        "norm_elem": 0.0042
+       }
+      }
+     },
+     "d.fwd2": {
+      "gpu_busy_ms": 0.2038,
+      "gpu_idle_before_ms": 0.0101,
+      "kernel_ms": 0.238,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.162,
+      "idle_gaps_ms": {
+       "<5us": 0.0101
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1637,
+       "gemm_m>1": 0.034,
+       "norm_elem": 0.0198,
+       "attn": 0.0155,
+       "other": 0.0041,
+       "copy": 0.0009
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0342,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.0954,
+        "count": 2.0,
+        "avg_us": 47.69
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0684,
+        "count": 3.0,
+        "avg_us": 22.79
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.034,
+        "count": 1.0,
+        "avg_us": 33.95
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0075,
+        "count": 1.0,
+        "avg_us": 7.5
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0067,
+        "count": 2.0,
+        "avg_us": 3.36
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 2.0,
+        "avg_us": 2.86
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0041,
+        "count": 1.0,
+        "avg_us": 4.06
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.93
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.91
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.14
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0018,
+        "count": 1.0,
+        "avg_us": 1.81
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<float>, std::array<char*, 3ul> >(int, at::",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.52
+       }
+      ],
+      "modules_ms": {
+       "dm.mlp": 0.1288,
+       "dm.attn": 0.0646,
+       "dm.mtp": 0.0273,
+       "dm.block": 0.0072,
+       "m.embed_tokens": 0.0062,
+       "dm.norm": 0.004
+      },
+      "module_kcat_ms": {
+       "dm.mtp": {
+        "gemv_m1": 0.0206,
+        "norm_elem": 0.0057,
+        "copy": 0.0009
+       },
+       "m.embed_tokens": {
+        "other": 0.0041,
+        "norm_elem": 0.0021
+       },
+       "dm.block": {
+        "norm_elem": 0.0072
+       },
+       "dm.attn": {
+        "gemm_m>1": 0.034,
+        "attn": 0.0155,
+        "gemv_m1": 0.0152
+       },
+       "dm.mlp": {
+        "gemv_m1": 0.128,
+        "norm_elem": 0.0008
+       },
+       "dm.norm": {
+        "norm_elem": 0.004
+       }
+      }
+     },
+     "d.fwd3": {
+      "gpu_busy_ms": 0.204,
+      "gpu_idle_before_ms": 0.0104,
+      "kernel_ms": 0.2373,
+      "gpu_ops": 22.0,
+      "cpu_range_ms": 0.1615,
+      "idle_gaps_ms": {
+       "<5us": 0.0104
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.1635,
+       "gemm_m>1": 0.034,
+       "norm_elem": 0.0198,
+       "attn": 0.0155,
+       "other": 0.0036,
+       "copy": 0.001
+      },
+      "launch_calls": 12.0,
+      "graph_launches": 2.0,
+      "sync_calls": {},
+      "api_ms_total": 0.035,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.0949,
+        "count": 2.0,
+        "avg_us": 47.46
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 1, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.0686,
+        "count": 3.0,
+        "avg_us": 22.87
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.034,
+        "count": 1.0,
+        "avg_us": 33.95
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 1, 2, 1, 2>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0075,
+        "count": 1.0,
+        "avg_us": 7.5
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0067,
+        "count": 2.0,
+        "avg_us": 3.35
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.0057,
+        "count": 2.0,
+        "avg_us": 2.83
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0036,
+        "count": 1.0,
+        "avg_us": 3.62
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.003,
+        "count": 1.0,
+        "avg_us": 2.96
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.0029,
+        "count": 1.0,
+        "avg_us": 2.88
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.11
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0018,
+        "count": 1.0,
+        "avg_us": 1.81
+       },
+       {
+        "name": "void at::native::vectorized_elementwise_kernel<4, at::native::CUDAFunctor_add<float>, std::array<char*, 3ul> >(int, at::",
+        "ms": 0.0016,
+        "count": 1.0,
+        "avg_us": 1.55
+       }
+      ],
+      "modules_ms": {
+       "dm.mlp": 0.1285,
+       "dm.attn": 0.0644,
+       "dm.mtp": 0.0275,
+       "dm.block": 0.0071,
+       "m.embed_tokens": 0.0057,
+       "dm.norm": 0.0041
+      },
+      "module_kcat_ms": {
+       "dm.mtp": {
+        "gemv_m1": 0.0209,
+        "norm_elem": 0.0057,
+        "copy": 0.001
+       },
+       "m.embed_tokens": {
+        "other": 0.0036,
+        "norm_elem": 0.0021
+       },
+       "dm.block": {
+        "norm_elem": 0.0071
+       },
+       "dm.attn": {
+        "gemm_m>1": 0.034,
+        "attn": 0.0155,
+        "gemv_m1": 0.015
+       },
+       "dm.mlp": {
+        "gemv_m1": 0.1277,
+        "norm_elem": 0.0008
+       },
+       "dm.norm": {
+        "norm_elem": 0.0041
+       }
+      }
+     },
+     "d.head0": {
+      "gpu_busy_ms": 0.5003,
+      "gpu_idle_before_ms": 0.0046,
+      "kernel_ms": 0.5038,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0374,
+      "idle_gaps_ms": {
+       "<5us": 0.0016,
+       "5-20us": 0.0029
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.498,
+       "argmax_sample": 0.0055,
+       "copy": 0.0003
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0088,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.498,
+        "count": 1.0,
+        "avg_us": 498.0
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0055,
+        "count": 1.0,
+        "avg_us": 5.52
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0003,
+        "count": 1.0,
+        "avg_us": 0.27
+       }
+      ],
+      "modules_ms": {
+       "m.lm_head": 0.498
+      },
+      "module_kcat_ms": {
+       "m.lm_head": {
+        "gemv_m1": 0.498
+       }
+      }
+     },
+     "d.head1": {
+      "gpu_busy_ms": 0.4986,
+      "gpu_idle_before_ms": 0.0028,
+      "kernel_ms": 0.5021,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0311,
+      "idle_gaps_ms": {
+       "<5us": 0.0028
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.4962,
+       "argmax_sample": 0.0055,
+       "copy": 0.0005
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0071,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.4962,
+        "count": 1.0,
+        "avg_us": 496.18
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0055,
+        "count": 1.0,
+        "avg_us": 5.47
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0005,
+        "count": 1.0,
+        "avg_us": 0.46
+       }
+      ],
+      "modules_ms": {
+       "m.lm_head": 0.4962
+      },
+      "module_kcat_ms": {
+       "m.lm_head": {
+        "gemv_m1": 0.4962
+       }
+      }
+     },
+     "d.head2": {
+      "gpu_busy_ms": 0.4991,
+      "gpu_idle_before_ms": 0.0022,
+      "kernel_ms": 0.5023,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0292,
+      "idle_gaps_ms": {
+       "<5us": 0.0022
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.4965,
+       "argmax_sample": 0.0056,
+       "copy": 0.0003
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0067,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.4965,
+        "count": 1.0,
+        "avg_us": 496.5
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0056,
+        "count": 1.0,
+        "avg_us": 5.55
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0003,
+        "count": 1.0,
+        "avg_us": 0.27
+       }
+      ],
+      "modules_ms": {
+       "m.lm_head": 0.4965
+      },
+      "module_kcat_ms": {
+       "m.lm_head": {
+        "gemv_m1": 0.4965
+       }
+      }
+     },
+     "d.head3": {
+      "gpu_busy_ms": 0.5,
+      "gpu_idle_before_ms": 0.0022,
+      "kernel_ms": 0.5034,
+      "gpu_ops": 3.0,
+      "cpu_range_ms": 0.0296,
+      "idle_gaps_ms": {
+       "<5us": 0.0022
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.4975,
+       "argmax_sample": 0.0056,
+       "copy": 0.0003
+      },
+      "launch_calls": 3.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.0068,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 1, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 0.4975,
+        "count": 1.0,
+        "avg_us": 497.52
+       },
+       {
+        "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::Half, at::native::ArgMaxOps<float>, unsigned int, long,",
+        "ms": 0.0056,
+        "count": 1.0,
+        "avg_us": 5.58
+       },
+       {
+        "name": "Memset (Device)",
+        "ms": 0.0003,
+        "count": 1.0,
+        "avg_us": 0.26
+       }
+      ],
+      "modules_ms": {
+       "m.lm_head": 0.4975
+      },
+      "module_kcat_ms": {
+       "m.lm_head": {
+        "gemv_m1": 0.4975
+       }
+      }
+     },
+     "v.fwd": {
+      "gpu_busy_ms": 13.7206,
+      "gpu_idle_before_ms": 0.6974,
+      "kernel_ms": 14.7781,
+      "gpu_ops": 956.0,
+      "cpu_range_ms": 3.9403,
+      "idle_gaps_ms": {
+       ">=100us": 0.1389,
+       "5-20us": 0.0219,
+       "20-100us": 0.0116,
+       "<5us": 0.5249
+      },
+      "kcat_ms": {
+       "gemv_m1": 11.5975,
+       "gemm_m>1": 1.3429,
+       "gdn_misc": 0.6317,
+       "norm_elem": 0.5242,
+       "attn": 0.3394,
+       "other": 0.3367,
+       "copy": 0.0057
+      },
+      "launch_calls": 326.0,
+      "graph_launches": 128.0,
+      "sync_calls": {
+       "cudaMemcpyAsync": {
+        "calls": 4.0,
+        "ms": 0.0131
+       }
+      },
+      "api_ms_total": 1.0855,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 5, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 3.9328,
+        "count": 125.0,
+        "avg_us": 31.46
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<5, 5, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 3.0211,
+        "count": 59.0,
+        "avg_us": 51.2
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 5, false, false, false>(__half const*, unsigned short const*, void*, int, int, int, int",
+        "ms": 2.9987,
+        "count": 82.0,
+        "avg_us": 36.57
+       },
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 5, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 1.5213,
+        "count": 47.0,
+        "avg_us": 32.37
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, true, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, int",
+        "ms": 0.8051,
+        "count": 21.0,
+        "avg_us": 38.34
+       },
+       {
+        "name": "void gdn_record_kernel_128<2, false>(__nv_bfloat16 const*, float const*, __nv_bfloat16 const*, float*, __nv_bfloat16*, i",
+        "ms": 0.3367,
+        "count": 48.0,
+        "avg_us": 7.02
+       },
+       {
+        "name": "void exl3_mgemm_kernel<6, false, false, 2, 16, 32, 128, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.3191,
+        "count": 16.0,
+        "avg_us": 19.94
+       },
+       {
+        "name": "gdn_ba_gemv_kernel(__half const*, __half const*, __half const*, float*, int, int)",
+        "ms": 0.3075,
+        "count": 48.0,
+        "avg_us": 6.41
+       },
+       {
+        "name": "void exl3_mgemm_kernel<5, false, true, 2, 16, 16, 512, 4, 3>(__half const*, unsigned short const**, void*, int, int, int",
+        "ms": 0.2187,
+        "count": 5.0,
+        "avg_us": 43.73
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 4, 1, 1, 3>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.2024,
+        "count": 16.0,
+        "avg_us": 12.65
+       },
+       {
+        "name": "void rms_norm_kernel<2, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.1919,
+        "count": 64.0,
+        "avg_us": 3.0
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.1795,
+        "count": 65.0,
+        "avg_us": 2.76
+       }
+      ],
+      "modules_ms": {
+       "m.mlp": 7.8973,
+       "m.gdn": 4.4674,
+       "m.attn": 1.4272,
+       "m.lm_head": 0.5125,
+       "m.block": 0.4649,
+       "m.norm": 0.0043
+      },
+      "module_kcat_ms": {
+       "m.block": {
+        "norm_elem": 0.4649
+       },
+       "m.gdn": {
+        "gemv_m1": 2.4752,
+        "gemm_m>1": 1.0238,
+        "gdn_misc": 0.6317,
+        "other": 0.3367
+       },
+       "m.mlp": {
+        "gemv_m1": 7.8423,
+        "norm_elem": 0.055
+       },
+       "m.attn": {
+        "gemv_m1": 0.7675,
+        "attn": 0.3394,
+        "gemm_m>1": 0.3191,
+        "copy": 0.0011
+       },
+       "m.norm": {
+        "norm_elem": 0.0043
+       },
+       "m.lm_head": {
+        "gemv_m1": 0.5125
+       }
+      }
+     },
+     "v.rewind": {
+      "gpu_busy_ms": 0.1926,
+      "gpu_idle_before_ms": 0.3485,
+      "kernel_ms": 0.1926,
+      "gpu_ops": 2.0,
+      "cpu_range_ms": 0.1675,
+      "idle_gaps_ms": {
+       ">=100us": 0.3476,
+       "<5us": 0.0009
+      },
+      "kcat_ms": {
+       "other": 0.1863,
+       "rewind": 0.0063
+      },
+      "launch_calls": 2.0,
+      "graph_launches": 0.0,
+      "sync_calls": {},
+      "api_ms_total": 0.008,
+      "top_kernels": [
+       {
+        "name": "void gdn_replay_kernel_128<false>(StateReplayJobBatch, int, int)",
+        "ms": 0.1863,
+        "count": 1.0,
+        "avg_us": 186.27
+       },
+       {
+        "name": "batched_conv_rewind_kernel(ConvRewindJobBatch)",
+        "ms": 0.0063,
+        "count": 1.0,
+        "avg_us": 6.3
+       }
+      ],
+      "modules_ms": {},
+      "module_kcat_ms": {}
+     },
+     "d.fixup": {
+      "gpu_busy_ms": 0.1305,
+      "gpu_idle_before_ms": 0.0065,
+      "kernel_ms": 0.1308,
+      "gpu_ops": 16.0,
+      "cpu_range_ms": 0.1808,
+      "idle_gaps_ms": {
+       "<5us": 0.0065
+      },
+      "kcat_ms": {
+       "gemv_m1": 0.049,
+       "gemm_m>1": 0.0365,
+       "attn": 0.0197,
+       "other": 0.0132,
+       "norm_elem": 0.0108,
+       "copy": 0.0016
+      },
+      "launch_calls": 9.0,
+      "graph_launches": 1.0,
+      "sync_calls": {
+       "cudaMemcpyAsync": {
+        "calls": 1.0,
+        "ms": 0.0035
+       }
+      },
+      "api_ms_total": 0.0321,
+      "top_kernels": [
+       {
+        "name": "void exl3_gemv_int8_sq_kernel<4, 4, true, false, false>(__half const*, unsigned short const*, void*, int, int, int, int*",
+        "ms": 0.049,
+        "count": 2.0,
+        "avg_us": 24.5
+       },
+       {
+        "name": "void exl3_mgemm_kernel<4, false, false, 2, 16, 32, 256, 4, 3>(__half const*, unsigned short const**, void*, int, int, in",
+        "ms": 0.0365,
+        "count": 1.0,
+        "avg_us": 36.5
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, 2, 2, -2>(at::cuda::det",
+        "ms": 0.0132,
+        "count": 1.0,
+        "avg_us": 13.17
+       },
+       {
+        "name": "void qattn::qattn_decode_split_kernel<256, 3, 1, 1, 3>(__half const*, unsigned char const*, unsigned char const*, __half",
+        "ms": 0.0119,
+        "count": 1.0,
+        "avg_us": 11.89
+       },
+       {
+        "name": "void rms_norm_kernel<0, __half, __half, __nv_bfloat16, __half>(__half const*, __nv_bfloat16 const*, __half*, __half*, fl",
+        "ms": 0.006,
+        "count": 2.0,
+        "avg_us": 2.98
+       },
+       {
+        "name": "void rope_kernel<2, true>(__half const*, __half*, __half const*, __half*, float const*, int, int, int, int, int, int, in",
+        "ms": 0.003,
+        "count": 1.0,
+        "avg_us": 2.98
+       },
+       {
+        "name": "void rms_norm_kernel<0, float, __half, __nv_bfloat16, float>(float const*, __nv_bfloat16 const*, __half*, float*, float,",
+        "ms": 0.0027,
+        "count": 1.0,
+        "avg_us": 2.72
+       },
+       {
+        "name": "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}:",
+        "ms": 0.0021,
+        "count": 1.0,
+        "avg_us": 2.11
+       },
+       {
+        "name": "void quant_cache_paged_kernel<8, 8>(__half const*, unsigned int*, __half*, __half const*, unsigned int*, __half*, unsign",
+        "ms": 0.0016,
+        "count": 1.0,
+        "avg_us": 1.6
+       },
+       {
+        "name": "void qattn::qattn_decode_combine_kernel<256>(float const*, float const*, __half*, int const*, int, int, int, int, int, i",
+        "ms": 0.0015,
+        "count": 1.0,
+        "avg_us": 1.52
+       },
+       {
+        "name": "deinterleave_qg_kernel(uint4 const*, uint4*, uint4*, int, unsigned long)",
+        "ms": 0.001,
+        "count": 1.0,
+        "avg_us": 0.99
+       },
+       {
+        "name": "void at::native::(anonymous namespace)::CatArrayBatchedCopy_vectorized<at::native::(anonymous namespace)::OpaqueType<2u>",
+        "ms": 0.0009,
+        "count": 1.0,
+        "avg_us": 0.94
+       }
+      ],
+      "modules_ms": {
+       "dm.attn": 0.0781,
+       "dm.mtp": 0.0347,
+       "m.embed_tokens": 0.0153,
+       "dm.block": 0.0027
+      },
+      "module_kcat_ms": {
+       "dm.mtp": {
+        "gemv_m1": 0.0278,
+        "norm_elem": 0.006,
+        "copy": 0.0009
+       },
+       "m.embed_tokens": {
+        "other": 0.0132,
+        "norm_elem": 0.0021
+       },
+       "dm.block": {
+        "norm_elem": 0.0027
+       },
+       "dm.attn": {
+        "gemm_m>1": 0.0365,
+        "gemv_m1": 0.0212,
+        "attn": 0.0197,
+        "copy": 0.0007
+       }
+      }
+     }
+    },
+    "tau": 4.25,
+    "accepted_hist": [
+     0,
+     1,
+     0,
+     0,
+     3
+    ]
+   }
+  }
+ ],
+ "gpu_after": {
+  "name": "NVIDIA GeForce RTX 5090",
+  "driver_version": "595.91.07",
+  "pstate": "P1",
+  "clocks.sm": "2827",
+  "clocks.mem": "14301",
+  "clocks.max.sm": "3090",
+  "clocks.max.mem": "14501",
+  "power.draw": "199.65",
+  "power.limit": "475.00",
+  "power.default_limit": "600.00",
+  "temperature.gpu": "42",
+  "fan.speed": "30",
+  "memory.used": "21308",
+  "memory.total": "32607",
+  "utilization.gpu": "0",
+  "persistence_mode": "Disabled",
+  "clocks_throttle_reasons.active": "0x0000000000000000",
+  "compute_apps": [
+   "30424, python, 21294 MiB"
+  ]
+ }
+}
