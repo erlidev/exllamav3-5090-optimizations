@@ -6,6 +6,7 @@ from ..model.config import Config
 from ..util.tensor import get_for_device, to2
 from . import Module, Linear
 from .linear import int8_group_linears
+from .quant import exl3_int8
 from ..ext import exllamav3_ext as ext
 from ..model.model_tp_alloc import TPAllocation
 from .gated_rmsnorm import GatedRMSNorm
@@ -1291,19 +1292,34 @@ class GatedDeltaNet(Module):
         )
         del mixed_qkv, beta, g
 
-        # Norm
-        core_attn_out = self.norm.forward(core_attn_out, params, gate = z)
-        core_attn_out = core_attn_out.view(bsz, seqlen, self.num_v_heads * self.v_head_dim)
-        del z
-
-        # Output projection
-        x = self.o_proj.forward(core_attn_out, params)
+        # Norm + output projection; INT8 prefill: the norm emits the projection's INT8 operand (fusion GNORM_Q8)
+        x = self._gnorm_o_q8(core_attn_out, z, params, bsz, seqlen)
+        if x is None:
+            core_attn_out = self.norm.forward(core_attn_out, params, gate = z)
+            core_attn_out = core_attn_out.view(bsz, seqlen, self.num_v_heads * self.v_head_dim)
+            del z
+            x = self.o_proj.forward(core_attn_out, params)
 
         # TP reduction
         if self.tp_reduce:
             self.tp_collect(params["backend"], x)
 
         return to2(x, out_dtype, self.out_dtype)
+
+
+    def _gnorm_o_q8(self, core_attn_out: torch.Tensor, z: torch.Tensor, params: dict, bsz: int, seqlen: int):
+        """o_proj(norm(core_attn_out, z)) with the gated norm emitting o_proj's INT8 activation operand (sm_12x INT8
+        prefill path, fusion GNORM_Q8, fork note 23; bit-identical), or None (not applicable)"""
+        rows = bsz * seqlen
+        if rows < 1024 or type(self.norm) is not GatedRMSNorm or not exl3_int8.fusion_on("GNORM_Q8"):
+            return None
+        oi = self.o_proj.int8_inner_rows(rows, params)
+        if oi is None:
+            return None
+        q = self.norm.forward_q8(core_attn_out, z, oi)
+        if q is None:
+            return None
+        return oi.forward_int8_q(*q, (bsz, seqlen, oi.out_features))
 
 
     @override

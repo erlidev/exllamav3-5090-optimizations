@@ -961,3 +961,152 @@ void rms_norm_q8
     cuda_check(cudaPeekAtLastError());
 }
 
+
+// gated_rms_norm_kernel<32> (one warp per row of dim == 128, 8 rows per block) + the INT8 operand of the projection
+// that reads the output as [rows / H, H * 128] (row = token * H + head: head h is 128-K block h of token m). Same
+// per-row arithmetic as the unfused kernel (which packs rows the same way for long inputs); y optional.
+template <typename weight_t, typename gate_t>
+__global__ __launch_bounds__(256)
+void gated_rms_norm_q8_kernel
+(
+    const bfloat16* __restrict__ x,
+    const weight_t* __restrict__ w,
+    half* __restrict__ y,
+    const gate_t* __restrict__ g,
+    const float epsilon,
+    const int rows,
+    const int heads,
+    float constant_bias,
+    const bool gate_first,
+    const int gate_act,
+    const __grid_constant__ NormQ8 q,
+    const bool fo
+)
+{
+    pdl_trigger_dependents();
+
+    #define _gate_fn(v) (gate_act == 1 ? _sigmoid_f(v) : _silu(v))
+    constexpr bool weight_bf16 = std::is_same_v<weight_t, bfloat16>;
+    constexpr bool gate_fp32   = std::is_same_v<gate_t,   float>;
+    constexpr int dim = 128;
+
+    const int warp_id = threadIdx.x / 32;
+    const int lane_id = threadIdx.x % 32;
+    const int t = lane_id;
+    const int row = blockIdx.x * (blockDim.x / 32) + warp_id;
+    if (row >= rows) return;
+    const size_t row_off = (size_t) row * dim;
+    const int column = t;      // dim / 4 == 32 columns: one per lane
+
+    float sum = 0.0f;
+    {
+        float4 x4;
+        read_bfloat164(x4, ((const bfloat164*) (x + row_off)) + column);
+        if (gate_first)
+        {
+            float4 g4;
+            if constexpr (gate_fp32)   read_float4   (g4, ((const float4*)    (g + row_off)) + column);
+            else                       read_bfloat164(g4, ((const bfloat164*) (g + row_off)) + column);
+            x4.x *= _gate_fn(g4.x);
+            x4.y *= _gate_fn(g4.y);
+            x4.z *= _gate_fn(g4.z);
+            x4.w *= _gate_fn(g4.w);
+        }
+        sum = sum_sq4(sum, x4);
+    }
+    sum = reduce<32>(sum, warp_id, lane_id);
+    float rmf = rsqrtf(sum / (float)dim + epsilon);
+
+    float4 x4;
+    float4 w4;
+    float4 g4;
+    read_bfloat164(x4, ((const bfloat164*) (x + row_off)) + column);
+    if constexpr (weight_bf16) read_bfloat164(w4, ((const bfloat164*) w) + column);
+    else                       read_float4   (w4, ((const float4*)    w) + column);
+    if constexpr (gate_fp32)   read_float4   (g4, ((const float4*)    (g + row_off)) + column);
+    else                       read_bfloat164(g4, ((const bfloat164*) (g + row_off)) + column);
+    if (constant_bias != 0.0f)
+    {
+        w4.x += constant_bias;
+        w4.y += constant_bias;
+        w4.z += constant_bias;
+        w4.w += constant_bias;
+    }
+    if (gate_first)
+    {
+        x4.x *= _gate_fn(g4.x);
+        x4.y *= _gate_fn(g4.y);
+        x4.z *= _gate_fn(g4.z);
+        x4.w *= _gate_fn(g4.w);
+        apply4(x4, w4, rmf);
+    }
+    else
+    {
+        apply4(x4, w4, rmf);
+        x4.x *= _gate_fn(g4.x);
+        x4.y *= _gate_fn(g4.y);
+        x4.z *= _gate_fn(g4.z);
+        x4.w *= _gate_fn(g4.w);
+    }
+    const half4 h4 = to_half4(x4);
+    if (y) WRITE64(((half4*) (y + row_off)) + column, h4);
+    nq8_emit(q, h4, row / heads, row % heads, heads * dim, lane_id, fo);
+    #undef _gate_fn
+}
+
+// x [..., H, 128] bf16, gate like x (fp32 or bf16), w [128] (fp32 or bf16), y optional fp16 like x: y = gated norm
+// (gated_rms_norm with w_groups 1); xq[i] [tokens, H * 128] int8 + sa[i] = int8_quant_act(y viewed as [tokens, H * 128],
+// suh[i])
+void gated_rms_norm_q8
+(
+    at::Tensor x,
+    at::Tensor w,
+    c10::optional<at::Tensor> y,
+    at::Tensor g,
+    float epsilon,
+    float constant_bias,
+    bool gate_first,
+    int gate_act,
+    std::vector<at::Tensor> suh,
+    std::vector<at::Tensor> xq,
+    std::vector<at::Tensor> sa
+)
+{
+    const at::cuda::OptionalCUDAGuard device_guard(x.device());
+    cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
+    TORCH_CHECK(x.dtype() == at::kBFloat16 && x.is_contiguous() && x.dim() >= 2 && x.size(-1) == 128,
+                "gated_rms_norm_q8: x");
+    TORCH_CHECK(g.is_contiguous() && g.numel() == x.numel(), "gated_rms_norm_q8: g");
+    TORCH_CHECK(w.numel() == 128 && w.is_contiguous(), "gated_rms_norm_q8: w");
+    const int heads = x.size(-2);
+    const int rows = (int) (x.numel() / 128);
+    const int tokens = rows / heads;
+    if (y.has_value())
+    {
+        TORCH_CHECK(y->dtype() == at::kHalf && y->is_contiguous() && y->numel() == x.numel(), "gated_rms_norm_q8: y");
+    }
+    const bool fo = igemm_scales_fo();
+    NormQ8 q;
+    nq8_fill(q, suh, xq, sa, tokens, heads * 128, x.device(), fo);
+    if (!rows) return;
+    half* y_ptr = (half*) OPTPTR(y);
+    const int blocks = (rows + 7) / 8;
+
+    auto tw = w.scalar_type();
+    auto tg = g.scalar_type();
+    #define __(_tw, __tw, _tg, __tg)                                                                    \
+    if (tw == at::_tw && tg == at::_tg)                                                                 \
+        gated_rms_norm_q8_kernel<__tw, __tg><<<blocks, 256, 0, stream>>>                                \
+        (                                                                                               \
+            (const bfloat16*) x.data_ptr(), (const __tw*) w.data_ptr(), y_ptr, (const __tg*) g.data_ptr(), \
+            epsilon, rows, heads, constant_bias, gate_first, gate_act, q, fo                            \
+        );
+         __(kFloat,    float,    kFloat,    float)
+    else __(kFloat,    float,    kBFloat16, bfloat16)
+    else __(kBFloat16, bfloat16, kFloat,    float)
+    else __(kBFloat16, bfloat16, kBFloat16, bfloat16)
+    else TORCH_CHECK(false, "gated_rms_norm_q8: unsupported dtypes");
+    #undef __
+
+    cuda_check(cudaPeekAtLastError());
+}

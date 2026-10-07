@@ -93,3 +93,18 @@ void rms_norm_q8
     std::vector<at::Tensor> xq,
     std::vector<at::Tensor> sa
 );
+
+void gated_rms_norm_q8
+(
+    at::Tensor x,
+    at::Tensor w,
+    c10::optional<at::Tensor> y,
+    at::Tensor g,
+    float epsilon,
+    float constant_bias,
+    bool gate_first,
+    int gate_act,
+    std::vector<at::Tensor> suh,
+    std::vector<at::Tensor> xq,
+    std::vector<at::Tensor> sa
+);

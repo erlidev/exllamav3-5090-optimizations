@@ -120,6 +120,24 @@ class GatedRMSNorm(Module):
         ext.gated_rms_norm(x, self.weight, y, gate, self.rms_norm_eps, self.constant_bias, self.groups, self.gate_first, gate_act)
         return y
 
+    def forward_q8(self, x: torch.Tensor, gate: torch.Tensor, linear) -> tuple | None:
+        """INT8 prefill fusion GNORM_Q8 (fork note 23): the INT8 activation operand (xq, sa) of forward(x, gate)
+        viewed as [tokens, heads * 128], in the basis of LinearEXL3 `linear` (its consumer), emitted by the norm
+        kernel instead of the fp16 output; bit-identical to forward() + linear's int8_quant_act. None = not covered"""
+        if (
+            self.groups != 1 or x.dtype != torch.bfloat16 or x.dim() < 2 or x.shape[-1] != 128 or
+            not x.is_contiguous() or not gate.is_contiguous() or gate.numel() != x.numel() or
+            gate.dtype not in (torch.float, torch.bfloat16) or self.weight.dtype not in (torch.float, torch.bfloat16) or
+            (self.out_dtype or torch.half) != torch.half or linear.in_features != x.shape[-2] * 128
+        ):
+            return None
+        rows = x.numel() // linear.in_features
+        xq, sa = linear._int8_act_buffers(rows, x.device)
+        gate_act = 1 if self.gate_activation == "sigmoid" else 0
+        ext.gated_rms_norm_q8(x, self.weight, None, gate, self.rms_norm_eps, self.constant_bias, self.gate_first,
+                              gate_act, [linear.suh], [xq], [sa])
+        return xq, sa
+
     def make_tp_allocation(self, options: dict) -> list[TPAllocation]:
         stc = self.config.stc
         storage = sum(stc.get_tensor_sizes(self.key))
