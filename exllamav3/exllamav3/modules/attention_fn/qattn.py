@@ -18,7 +18,7 @@ per tile into shared memory; bit-identical results) for head_dim 256 by default 
 EXL3_QATTN_PF_V2=0 keeps the v1 kernel, =1 enables v2 wherever the qattn prefill runs.
 Where the key range is split (long contexts) it runs the v3 kernel instead (qattn_prefill_v3.cu: 128 rows
 per CTA, 8 warps x 16 rows over the whole head dim; bit-identical results); EXL3_QATTN_PF_V3=0 disables it,
-=1 enables it wherever the qattn prefill runs. EXL3_QATTN_PF_Q8=row|g32 (numerics option, 22 §4): q as one
+=1 enables it wherever the qattn prefill runs. EXL3_QATTN_PF_Q8=row|g32|0 (numerics option, 22 §4; default row since 22 §7): q as one
 int8 per row / per (row, 32-group) instead of 16-bit fixed point, one IMMA per 32 keys x 32 dims instead of
 two (v3 kernel at every length).
 """
@@ -33,7 +33,8 @@ _env_decode = os.environ.get("EXL3_QATTN_DECODE", "")
 _env_prefill = os.environ.get("EXL3_QATTN_PREFILL", "")
 _env_pf_v2 = os.environ.get("EXL3_QATTN_PF_V2", "")
 _env_pf_v3 = os.environ.get("EXL3_QATTN_PF_V3", "")
-_env_pf_q8 = os.environ.get("EXL3_QATTN_PF_Q8", "").lower()
+# Default "row" (22 §7: no acceptance/quality loss vs exact-path yardsticks); EXL3_QATTN_PF_Q8=0 restores exact q
+_env_pf_q8 = os.environ.get("EXL3_QATTN_PF_Q8", "row").lower() or "row"
 assert _env_pf_q8 in ("", "0", "row", "g32"), "EXL3_QATTN_PF_Q8 must be row, g32 or 0"
 # Numerics experiments only: 1 = single int8 q instead of hi/lo, 2 = f16-accumulate PV, 3 = both
 _pf_mode = int(os.environ.get("EXL3_QATTN_PF_MODE", "0") or "0")
