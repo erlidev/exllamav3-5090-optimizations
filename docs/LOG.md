@@ -682,3 +682,37 @@ noise), verdict (kept / reverted / neutral), commit.
   default unchanged in code). GPU idle before, 43-68 C, container exl3opt-drafts, 2 h 25 min. Results on the server
   in results/accept/r22b_* (not pulled: the local rsync pull was not permitted in this session).
 
+
+## 2026-10-07 — 23: elementwise fusions on the INT8 prefill path (HANDOFF 7a.3)
+- Measure first (nsys + NVTX, 2048-chunk group at ctx 0 and 40-48k, `results/r23/nsys/ops_base_*`): per chunk
+  norms 6.5 ms, activation quants 8.2 ms (down_proj 3.9 of it), MLP residual add 3.0, GDN gated norm 1.9, rope 1.1,
+  GDN glue / a-b proj / copies ~4.6; 1,949 kernels. Norms are DRAM-bound on the cold fp32 residual (layer-major
+  groups). The single-A SwiGLU tile (20) holds whole 128-K blocks of down's input. Hypothesis: fusing quants into the
+  producers + the residual into down's epilogue saves ~11 ms nominal, ~+3% (19 #3), about half of it under the cap.
+- Built (all bit-identical, sm_12x INT8 path, `EXL3_FUSE_<NAME>=0` each, `EXL3_PF_FUSE=0` all; one shared quantizer
+  `int8_act_quant.cuh`): SWIGLU_Q8 (SwiGLU GEMM epilogue emits down's INT8 operand via an smem-staged z tile),
+  NORM_Q8 (RMSNorm + residual-in emit the sublayer's INT8 operands; bases learned per (sublayer, rows) through a
+  PreQuant lookup at every quant site, misses quantize y as before), GNORM_Q8 (GDN gated norm emits out_proj's
+  operand, no fp16 output), RESID_EPI (down GEMM `C += acc` with an L2 prefetch of the C tile; first version cost
+  +40 us per call because load-add-store per pair serialized the loads -> all loads first: +22 us vs 47 us add kernel).
+- Kernel tests (`bench.fusion_test`): all exact. Cold-L2 norm: 39.8 + 18.6 (quant) -> 47.0 us (32.7 without the fp16
+  output); residual-in 93.4 + 18.6 -> 100.4; gated norm + quant 64.4 -> 29.8 us; SwiGLU GEMM 1,544 / + quant 1,599 /
+  fused 1,563 us; down 729 + add 753 -> fused 749 us (back-to-back, capped).
+- Profile after (`ops_{off,on}_*`, int8-row q): span 281.8 -> 276.6 ms (ctx 0), 434.6 -> 429.1 ms (40-48k); quants
+  except o_proj gone, residual add gone, norms +1.7 ms (now incl. quant), GEMMs +4.7 ms (epilogues + clock); kernels
+  1,949 -> 1,600 per chunk.
+- Paired A/B (exact q, before b674104; 8k / 32k, 3 rounds): SWIGLU_Q8 alone +0.8 / +0.4%; leave-one-out vs all on:
+  NORM_Q8 +0.5 / +0.5, GNORM_Q8 +0.8 / +0.7, RESID_EPI +1.1 / +1.0, all +2.9 / +2.6% (`r23_f1_ab`, `r23_each_ab`).
+- Final A/B with the int8-row q default, all on vs `EXL3_PF_FUSE=0`, 2 runs x 3 rounds in both orders
+  (`r23_final_ab{,2}.jsonl`): +2.1% 2k / +2.1% 8k / +1.9% 32k / +1.3% 128k (6-round median; round 1 of each run is
+  cold-biased in opposite directions, warm rounds +1.4..+2.4% / 128k +1.1..+1.4%). Peak alloc 19.42 -> 19.44 GB.
+- Correctness: the stored reference predated b674104 -> `--strict` FAILed with the new default even with fusions off
+  (prefill KL 1.5e-4, decode 3.5e-3), PASSed with EXL3_QATTN_PF_Q8=0 -> regenerated from b674104 defaults with
+  EXL3_PF_FUSE=0 (old in results/reference/pre22q8/, 6a8dd40). Fusions on: --strict PASS. Long-chunk logits (16k ctx,
+  2048 INT8 tail) bit-exact vs fusions off, with each fusion off, and vs the unmodified pre-b674104 tree.
+  int8-ab KL 3.66e-3 PASS. Quick suite on vs off: decode / S=5 / MTP within +-0.13%, MTP outputs identical.
+- Not done (each <= 0.2%): rope / q-k norm into the attention q load, o_proj gate+quant and q/g deinterleave in the
+  QKV epilogue, skipping the fp16 norm output for MLP/attention (needs a consumer contract), GDN a/b proj / copies.
+- GPU idle before every batch (0%, 35-43 C); TabbyAPI held the GPU (30 GB) for a while mid-task; no run overlapped it
+  (they would not fit in memory).
+  Container exl3opt-drafts. A/B processes ran from snapshot trees (results/scratch/r23ab_*, own extension dir).

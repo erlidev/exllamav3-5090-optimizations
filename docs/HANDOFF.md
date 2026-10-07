@@ -59,6 +59,11 @@ FP16 3.05e-3 vs 3.01e-3, within the realization spread, see 20 §3).
 +0.0 / +0.5 / +2.3 / +6.7%). Bit-identical. 2k / 8k rows unchanged (neutral). With the opt-in int8 q
 (`EXL3_QATTN_PF_Q8=row`): +5.7% at 32k / +15.9% at 128k vs v2, i.e. ≈ 6,230 / 4,128; pending a user decision (see 7a.2).
 
+◊ After 23 (INT8 prefill elementwise fusions, 2026-10-07, on top of the int8-row q default of b674104):
+`results/prefill_ab/r23_final_ab{,2}.jsonl`, paired vs `EXL3_PF_FUSE=0` (medians 6,745 / 7,161 / 6,261 / 4,137), 2 × 3
+rounds in both orders: +2.1 / +2.1 / +1.9 / +1.3% → 6,870 / 7,310 / 6,374 / 4,189 tok/s at 2k / 8k / 32k / 128k.
+Bit-identical. The correctness reference was regenerated for b674104's default (old one: `results/reference/pre22q8/`).
+
 **Apples to apples on the same base model (21, 2026-10-06).** turboderp's official Qwen3.8-27B EXL3 `SC_4.00bpw_H5_V6`
 (has an MTP head) vs ninfer NVFP4, one session, alternating; upstream = pristine v1.5.4 on the same 4.00 bpw model
 (`docs/research/21-apples-to-apples-4bpw.md`, `results/a2a/`, `results/*_a2a4_*.json`):
@@ -119,6 +124,12 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
   payback); prefill +2.3% 32k / +6.8% 128k. Disable: `EXL3_QATTN_PF_V3=0` (v2). Option, off: `EXL3_QATTN_PF_Q8=row`
   (int8 q per row, one IMMA instead of hi/lo; see 7a.2).
 
+- **INT8 prefill elementwise fusions, 23:** the gate/up SwiGLU epilogue quantizes down_proj's input in registers /
+  smem, the pre-sublayer RMSNorm (also with the residual-in add) and the GDN gated norm emit their consumers' INT8
+  operands, and the MLP residual add runs in down's GEMM epilogue. A shared quantizer (`int8_act_quant.cuh`) makes
+  them bit-identical. The bases a norm emits are learned per sublayer through `exl3_int8.PreQuant`; a miss falls back
+  to quantizing. Prefill +2.1% 2k / +2.1% 8k / +1.9% 32k / +1.3% 128k, kernels per chunk 1,949 → 1,600. Disable:
+  `EXL3_PF_FUSE=0` (all) or `EXL3_FUSE_{SWIGLU_Q8,NORM_Q8,GNORM_Q8,RESID_EPI}=0`.
 - **Grouped INT8 GEMMs + shared activation quantization, 20:** `igemm_grp` runs sibling projections as one launch
   (bit-identical per segment to the v1 kernel); MLP gate/up share one activation quantization (gate's basis, up's
   weights premultiplied along K at rebuild: `reconstruct_int8h` kmix) and run as one GEMM with SwiGLU in the epilogue
@@ -188,7 +199,13 @@ Acceptance is unchanged (tau 3.29 vs 3.29 at MTP4); MTP5 is still marginally the
       acceptance study. The remaining attention cost is the per-32-group K promotion (cache format; a per-key K scale
       would remove it, but needs a cache-format change and its own KL study). Follow-ups: 64-key tiles on the int8
       path, TMA K/V loads.
-   3. Elementwise fusions for the INT8 path: SwiGLU epilogue, norm plus quant, residual into down/o, rope. Est. +3%.
+   3. ~~Elementwise fusions for the INT8 path~~ **Done 2026-10-07** (`docs/research/23-int8-prefill-fusions.md`):
+      SWIGLU_Q8 (SwiGLU epilogue emits down's INT8 operand), NORM_Q8 (RMSNorm emits the sublayer's INT8 operands),
+      GNORM_Q8 (GDN gated norm emits out_proj's operand), RESID_EPI (MLP residual add in down's epilogue, with an L2
+      prefetch). All bit-identical, +2.1% 2k / +2.1% 8k / +1.9% 32k / +1.3% 128k (below the +3% estimate: about half of
+      the 11 ms nominal saving goes to epilogue cost and the power cap's clock). Left (each <= 0.2%): rope / q-k norm
+      into the attention q load, o_proj gate + quant and the q/g deinterleave in the QKV epilogue, skipping the fp16
+      norm output (needs a consumer contract), GDN a/b projections and copies (item 5).
    4. Weight rebuild streamed into the GEMM through L2. Est. +3.5% at 2k, about +1% elsewhere.
    5. GDN small ops. Est. +0.5%.
 7b. **User decisions (2026-10-05):**

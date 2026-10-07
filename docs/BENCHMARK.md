@@ -398,3 +398,16 @@ Phases: `d.fwd<i>` / `d.head<i>` (MTP step i / target LM head + argmax), `v.fwd`
   top-1 and NLL over the exact variant's generated continuation (prompt prefill with the variant, then MTP-verify-shaped
   5-row windows). `python -m bench.accept_study summary FILES` (local): paired tables (mean dtau ± sem, z, row minus
   each yardstick). `bash bench/accept_study.sh` (detached; `STAGES`, `TAG`) runs all six stages + an nvidia-smi log.
+
+## INT8 prefill fusion tools (23-int8-prefill-fusions)
+- `python -m bench.fusion_test [--m 2048,1500,256] [--tests swiglu_q8,norm_q8,gnorm_q8,resid_epi] [--no-time]`: exact
+  equality of every fused producer vs the unfused ops (SwiGLU GEMM emitting down's INT8 operand, RMSNorm / residual-in
+  norm emitting 1-3 bases, GDN gated norm emitting out_proj's operand, INT8 GEMM with the residual add in the epilogue)
+  plus per-call times (norm / residual tests with a cold L2).
+- In-model bit-exactness: `EXL3_PF_FUSE=0 python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --save
+  F`, then the same with `--against F` (default, or `EXL3_FUSE_<NAME>=0`); `bench correctness` never reaches these paths.
+- `opbreak capture` also wraps the fused entry points (`GatedMLP.forward_resid`, `RMSNorm.forward_q8`,
+  `GatedRMSNorm.forward_q8`, `LinearEXL3.forward_int8_q`), so `nsys_ops.py` keeps attributing their kernels.
+- Toggles: `EXL3_PF_FUSE=0` (all fusions off), `EXL3_FUSE_SWIGLU_Q8=0`, `EXL3_FUSE_NORM_Q8=0`, `EXL3_FUSE_GNORM_Q8=0`,
+  `EXL3_FUSE_RESID_EPI=0`; `exl3_int8.set_fusion(name, on)` for in-process A/B. Every result's `env.prefill_int8.fusions`
+  records the effective state.
