@@ -1,0 +1,15 @@
++ NAME=f2
++ shift
++ S=/workspace/results/scratch/r23ab_f2
++ rm -rf /workspace/results/scratch/r23ab_f2
++ mkdir -p /workspace/results/scratch/r23ab_f2
++ cp -r /workspace/exllamav3/exllamav3 /workspace/results/scratch/r23ab_f2/
++ export PYTHONPATH=/workspace/results/scratch/r23ab_f2:/workspace TORCH_EXTENSIONS_DIR=/cache/torch_extensions_r23ab
++ PYTHONPATH=/workspace/results/scratch/r23ab_f2:/workspace
++ TORCH_EXTENSIONS_DIR=/cache/torch_extensions_r23ab
++ python -c 'import exllamav3, exllamav3.ext; print(exllamav3.__file__)'
++ tail -1
+/workspace/results/scratch/r23ab_f2/exllamav3/__init__.py
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,memory.used --format=csv,noheader
+0 %, 35, 2 MiB
++ bash bench/prefill_ab_sep.sh results/prefill_ab/r23_each_ab.jsonl 8192,32768 2 3 - EXL3_FUSE_NORM_Q8=0 EXL3_FUSE_GNORM_Q8=0 EXL3_FUSE_RESID_EPI=0 EXL3_PF_FUSE=0

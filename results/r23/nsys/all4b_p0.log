@@ -1,0 +1,8 @@
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-63f2.qdstrm'
+[1/1] [0%                          ] all4b_p0.nsys-repProcessing events...
+[1/1] [0%                          ] all4b_p0.nsys-rep[1/1] [=====31%                    ] all4b_p0.nsys-rep[1/1] [===========50%              ] all4b_p0.nsys-rep[1/1] [========================100%] all4b_p0.nsys-rep[1/1] [========================100%] all4b_p0.nsys-rep
+OPBREAK {"past": 0, "chunks": 4, "group": 4, "wall_s": 1.1241022828035057, "tok_s": 7287.593064546752}
+Generated:
+	/workspace/results/r23/nsys/all4b_p0.nsys-rep

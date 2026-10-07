@@ -1,0 +1,8 @@
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-2b80.qdstrm'
+[1/1] [0%                          ] on_p0.nsys-repProcessing events...
+[1/1] [0%                          ] on_p0.nsys-rep[1/1] [====28%                     ] on_p0.nsys-rep[1/1] [===========50%              ] on_p0.nsys-rep[1/1] [========================100%] on_p0.nsys-rep[1/1] [========================100%] on_p0.nsys-rep
+OPBREAK {"past": 0, "chunks": 4, "group": 4, "wall_s": 1.1222264321986586, "tok_s": 7299.774595355313}
+Generated:
+	/workspace/results/r23/nsys/on_p0.nsys-rep

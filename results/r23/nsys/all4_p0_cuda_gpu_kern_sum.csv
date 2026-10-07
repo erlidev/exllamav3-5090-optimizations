@@ -1,0 +1,34 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+36.5,402406359,252,1596850.6,1644261.5,1384389,1661605,92384.3,"void igemm::igemm_grp_kernel<igemm::GCfg<(int)128, (int)256, (int)64, (int)4, (bool)1, (bool)0, (int)2>, (bool)1>(igemm::GParams)"
+18.4,202297007,252,802765.9,822803.0,694307,848739,45973.3,"void igemm::igemm_kernel<igemm::Cfg<(int)128, (int)128, (int)128, (int)3, (int)2, (int)4, (bool)0>, (int)2, (bool)1>(CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, const float *, const float *, const float *, const float *, void *, int, int, int, int, int, float)"
+11.3,124996204,448,279009.4,283377.0,233985,303329,17200.7,"void igemm::igemm_kernel<igemm::Cfg<(int)128, (int)128, (int)128, (int)3, (int)2, (int)4, (bool)0>, (int)1, (bool)1>(CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, const float *, const float *, const float *, const float *, void *, int, int, int, int, int, float)"
+8.1,88764395,192,462314.6,474306.0,401313,482018,25666.2,"void igemm::igemm_kernel<igemm::Cfg<(int)128, (int)128, (int)128, (int)3, (int)2, (int)4, (bool)0>, (int)0, (bool)1>(CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, CUtensorMap_st, const float *, const float *, const float *, const float *, void *, int, int, int, int, int, float)"
+7.2,79100329,64,1235942.6,1191908.5,374625,2100455,620469.6,"void qattn::qattn_prefill3_kernel<(int)3, (int)0, (bool)1>(const __half *, const unsigned char *, const unsigned char *, const __half *, const __half *, const int *, const int *, __half *, float *, float *, int, int, int, int, int, float)"
+3.8,41674344,64,651161.6,666114.0,563233,677443,32829.9,"void igemm::igemm_grp_kernel<igemm::GCfg<(int)128, (int)128, (int)128, (int)3, (bool)0, (bool)0, (int)2>, (bool)1>(igemm::GParams)"
+1.7,19064191,190,100337.8,104080.0,38240,212481,56899.0,"void reconstruct_int8h_v2_kernel<(int)5, (int)2, (bool)0>(signed char *, float *, const unsigned short *, const __half *, int, int, int, int, bool, const float *)"
+1.6,17956414,252,71255.6,71456.5,66432,74849,1644.0,"void rms_norm_q8_kernel<(int)2, float, __nv_bfloat16, float>(const T2 *, const T3 *, __half *, T4 *, float, int, int, float, float, NormQ8, bool)"
+1.6,17887613,171,104605.9,99201.0,36449,205441,53496.6,"void reconstruct_int8h_v2_kernel<(int)4, (int)2, (bool)0>(signed char *, float *, const unsigned short *, const __half *, int, int, int, int, bool, const float *)"
+1.6,17451164,192,90891.5,92256.0,80352,98913,4472.9,chunk_gated_delta_rule_fwd_kernel_h_blockdim64
+1.3,13990061,256,54648.7,58320.0,40096,61601,6614.6,"void rms_norm_q8_kernel<(int)0, float, __nv_bfloat16, float>(const T2 *, const T3 *, __half *, T4 *, float, int, int, float, float, NormQ8, bool)"
+1.1,12423721,192,64706.9,65472.0,59969,67360,2022.6,_causal_conv1d_update_slotted_output_kernel
+1.1,12088200,192,62959.4,64160.5,56160,66080,2986.2,chunk_fwd_kernel_o
+0.7,8126431,192,42325.2,43504.5,36576,44320,2528.5,chunk_gated_delta_rule_fwd_kkt_solve_kernel
+0.7,7423826,192,38665.8,38656.0,37632,40096,357.9,"void gated_rms_norm_q8_kernel<__nv_bfloat16, float>(const __nv_bfloat16 *, const T1 *, __half *, const T2 *, float, int, int, float, bool, int, NormQ8, bool)"
+0.6,6441596,192,33550.0,33504.0,30625,36320,878.9,recompute_w_u_fwd_kernel
+0.5,5583088,576,9692.9,6592.5,5568,17216,4719.7,"void at::native::elementwise_kernel<(int)128, (int)4, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 12)]::operator ()() const::[lambda(c10::BFloat16) (instance 1)]>(at::TensorIteratorBase &, const T1 &)::[lambda(int) (instance 1)]>(int, T3)"
+0.5,5493518,384,14306.0,14176.0,9696,18752,3307.3,void cutlass::Kernel2<cutlass_80_tensorop_s16816gemm_f16_64x128_32x6_nn_align8>(T1::Params)
+0.4,4483222,64,70050.3,71392.5,62784,72736,3043.4,"void rope_kernel<(int)2, (bool)1>(const __half *, __half *, const __half *, __half *, const float *, int, int, int, int, int, int, int, int, int, const unsigned int *, const unsigned int *, float, const void *, const void *, float, float, bool, int, float, int, int, int, int)"
+0.3,2773607,64,43337.6,43280.5,42400,44448,501.6,"void qattn::qattn_prefill_merge_kernel<(int)256>(const float *, const float *, __half *, int, int)"
+0.2,2171147,64,33924.2,34624.0,30112,36801,1776.3,"deinterleave_qg_kernel(const uint4 *, uint4 *, uint4 *, int, unsigned long)"
+0.1,1641926,64,25655.1,25632.0,25408,26048,157.6,"mul_sigmoid_kernel_h(__half *, const __half *, unsigned long)"
+0.1,1521506,384,3962.3,4000.0,3520,4256,123.8,l2norm_fwd_kernel
+0.1,1147523,64,17930.0,18128.0,16416,19072,577.1,"igemm::quant_act_kernel(const __half *, const __half *, signed char *, float *, int, int, int, int, bool)"
+0.1,839941,384,2187.3,2176.0,1856,2528,139.6,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, float, float, float, (bool)0, float, float, float, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"
+0.1,818755,192,4264.3,4256.0,4032,4480,81.2,"void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<c10::BFloat16>, std::array<char *, (unsigned long)1>>(int, T2, T3)"
+0.1,624610,192,3253.2,3232.0,2624,3616,106.5,chunk_local_cumsum_scalar_kernel
+0.0,546850,4,136712.5,136592.5,100865,172800,41339.0,"void reconstruct_int8h_v2_kernel<(int)3, (int)2, (bool)0>(signed char *, float *, const unsigned short *, const __half *, int, int, int, int, bool, const float *)"
+0.0,535810,32,16744.1,17088.0,14464,17632,906.1,"void reconstruct_int8h_v2_kernel<(int)6, (int)2, (bool)0>(signed char *, float *, const unsigned short *, const __half *, int, int, int, int, bool, const float *)"
+0.0,410624,64,6416.0,6432.0,5952,7104,234.7,"void quant_cache_paged_kernel<(int)8, (int)8>(const __half *, unsigned int *, __half *, const __half *, unsigned int *, __half *, const unsigned int *, const unsigned int *, int, int, float, int)"
+0.0,313024,192,1630.3,1664.0,1408,1792,86.6,"void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<float>, std::array<char *, (unsigned long)1>>(int, T2, T3)"
+0.0,275841,192,1436.7,1440.0,1248,1664,72.4,"void gated_delta_net_fused_op_2_kernel<__nv_bfloat16>(const float *, const float *, const __nv_bfloat16 *, const T1 *, __nv_bfloat16 *, float *, int, int, int, int, float)"
+0.0,177184,192,922.8,928.0,800,1088,54.6,_causal_conv1d_update_slotted_state_kernel

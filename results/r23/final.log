@@ -1,0 +1,130 @@
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,memory.used --format=csv,noheader
+0 %, 37, 2 MiB
++ EXL3_PF_FUSE=0
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --save results/r23/ref_q8row_off_16k_t2048.pt
++ grep CHUNKNUM
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true}
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep CHUNKNUM
+CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ for f in SWIGLU_Q8 NORM_Q8 GNORM_Q8 RESID_EPI
++ env EXL3_FUSE_SWIGLU_Q8=0 python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep CHUNKNUM
++ sed 's/^/SWIGLU_Q8=0 /'
+SWIGLU_Q8=0 CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ for f in SWIGLU_Q8 NORM_Q8 GNORM_Q8 RESID_EPI
++ env EXL3_FUSE_NORM_Q8=0 python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep CHUNKNUM
++ sed 's/^/NORM_Q8=0 /'
+NORM_Q8=0 CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ for f in SWIGLU_Q8 NORM_Q8 GNORM_Q8 RESID_EPI
++ env EXL3_FUSE_GNORM_Q8=0 python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep CHUNKNUM
++ sed 's/^/GNORM_Q8=0 /'
+GNORM_Q8=0 CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ for f in SWIGLU_Q8 NORM_Q8 GNORM_Q8 RESID_EPI
++ env EXL3_FUSE_RESID_EPI=0 python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep CHUNKNUM
++ sed 's/^/RESID_EPI=0 /'
+RESID_EPI=0 CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ python -m bench.chunk_numerics --chunks 2048 --int8-ab --context 8192 --tail 2048
++ grep -E 'CHUNKNUM|PASS|FAIL'
++ tail -2
+CHUNKNUM_INT8 {"chunk": 2048, "tail": 2048, "int8": {"env_on": true, "override": null, "fp16_patterns": [], "fusions": {"SWIGLU_Q8": true, "NORM_Q8": true, "GNORM_Q8": true, "RESID_EPI": true}, "active_on_device0": true, "policy": "none", "policy_file": null}, "thresholds": {"max_mean_kl": 0.006, "min_top1": 0.97}, "ctx8192": {"mean_kl": 0.0036592790856957436, "max_kl": 0.10553503036499023, "top1": 0.98095703125, "max_abs_dlogit": 1.517578125, "ppl_fp16": 1.7671137402699844, "ppl_int8": 1.76885061245946, "int8_repeat_bit_exact": true, "pass": true}, "pass": true}
++ bash results/r23/prof.sh off EXL3_PF_FUSE=0
++ TAG=off
++ shift
++ D=results/r23/nsys
++ mkdir -p results/r23/nsys
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 42
++ for P in 0 32768
++ '[' 0 = 0 ']'
++ C=4
++ S=0
++ env EXL3_PF_FUSE=0 nsys profile -f true -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o results/r23/nsys/off_p0 python -m bench.opbreak capture --past 0 --chunks 4
++ nsys export --type sqlite -f true -o results/r23/nsys/off_p0.sqlite results/r23/nsys/off_p0.nsys-rep
++ python bench/nsys_ops.py results/r23/nsys/off_p0.sqlite --stack ours --nchunks 4 --skip-groups 0 --json results/r23/nsys/ops_off_p0.json
++ rm -f results/r23/nsys/off_p0.sqlite
++ for P in 0 32768
++ '[' 32768 = 0 ']'
++ C=8
++ S=1
++ env EXL3_PF_FUSE=0 nsys profile -f true -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o results/r23/nsys/off_p32768 python -m bench.opbreak capture --past 32768 --chunks 8
++ nsys export --type sqlite -f true -o results/r23/nsys/off_p32768.sqlite results/r23/nsys/off_p32768.nsys-rep
++ python bench/nsys_ops.py results/r23/nsys/off_p32768.sqlite --stack ours --nchunks 4 --skip-groups 1 --json results/r23/nsys/ops_off_p32768.json
++ rm -f results/r23/nsys/off_p32768.sqlite
++ bash results/r23/prof.sh on EXL3_PF_FUSE=1
++ TAG=on
++ shift
++ D=results/r23/nsys
++ mkdir -p results/r23/nsys
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 44
++ for P in 0 32768
++ '[' 0 = 0 ']'
++ C=4
++ S=0
++ env EXL3_PF_FUSE=1 nsys profile -f true -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o results/r23/nsys/on_p0 python -m bench.opbreak capture --past 0 --chunks 4
++ nsys export --type sqlite -f true -o results/r23/nsys/on_p0.sqlite results/r23/nsys/on_p0.nsys-rep
++ python bench/nsys_ops.py results/r23/nsys/on_p0.sqlite --stack ours --nchunks 4 --skip-groups 0 --json results/r23/nsys/ops_on_p0.json
++ rm -f results/r23/nsys/on_p0.sqlite
++ for P in 0 32768
++ '[' 32768 = 0 ']'
++ C=8
++ S=1
++ env EXL3_PF_FUSE=1 nsys profile -f true -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o results/r23/nsys/on_p32768 python -m bench.opbreak capture --past 32768 --chunks 8
++ nsys export --type sqlite -f true -o results/r23/nsys/on_p32768.sqlite results/r23/nsys/on_p32768.nsys-rep
++ python bench/nsys_ops.py results/r23/nsys/on_p32768.sqlite --stack ours --nchunks 4 --skip-groups 1 --json results/r23/nsys/ops_on_p32768.json
++ rm -f results/r23/nsys/on_p32768.sqlite
++ python -m bench run --suite quick --tag r23-fusions --compare results/baseline_v154.json
++ tail -40
+mtp_decode_tok_s[prose]      142.4     142.0 - 142.4  0.3%      tok/s
+mtp_ttft_ms[prose]           64.72     64.65 - 64.80  0.2%      ms
+mtp_acceptance[prose]        0.365     0.365 - 0.365  0.0%      frac
+mtp_decode_tok_s[reasoning]  220.5     220.4 - 220.5  0.0%      tok/s
+mtp_ttft_ms[reasoning]       67.98     67.91 - 68.04  0.2%      ms
+mtp_acceptance[reasoning]    0.705     0.705 - 0.705  0.0%      frac
+mtp_e2e_tok_s[all]           176.4     176.2 - 176.5  0.1%      tok/s
+
+MTP acceptance (all prompts): 0.550   hashes: code=52c2c920b07ae46f, prose=0a6e93754df812ec, reasoning=d50b7377e047f6ac
+GPU before: 697 MHz SM, 43 C, 475.00 W limit | after: 2685 MHz, 57 C, throttle 0x0000000000000004
+timings: {'load_s': 3.2, 'warmup_s': 0.87, 'prefill_s': 16.59, 'decode_s': 8.13, 'verify_s5_s': 4.51, 'generate_mtp_s': 14.73, 'total_s': 50.2}
+wrote results/20261007T052403Z_r23-fusions.json
+
+vs results/baseline_v154.json:
+metric                       base    new    delta    noise    verdict
+---------------------------  ------  -----  -------  -------  ---------
+prefill_tok_s@2048           6,697   7,008  +4.65%   ±1.8%    + BETTER
+prefill_tok_s@8192           6,360   7,189  +13.03%  ±2.0%    + BETTER
+prefill_tok_s@32768          5,360   6,426  +19.88%  ±1.8%    + BETTER
+decode_bs1_tok_s@0           78.55   78.70  +0.19%   ±0.5%    ~ neutral
+decode_bs1_tok_s@4096        77.92   78.07  +0.19%   ±0.5%    ~ neutral
+decode_bs1_tok_s@32768       74.28   74.46  +0.24%   ±0.5%    ~ neutral
+fwd_s5_per_s@0               70.92   71.05  +0.19%   ±0.5%    ~ neutral
+fwd_s5_per_s@4096            70.17   70.40  +0.33%   ±0.5%    ~ neutral
+fwd_s5_per_s@32768           67.29   67.51  +0.33%   ±0.5%    ~ neutral
+mtp_decode_tok_s[code]       216.9   214.2  -1.23%   ±0.5%    - WORSE
+mtp_ttft_ms[code]            64.76   64.46  -0.47%   ±0.5%    ~ neutral
+mtp_acceptance[code]         0.691   0.678  -1.97%   ±0.5%    - WORSE
+mtp_decode_tok_s[prose]      149.2   142.4  -4.56%   ±0.5%    - WORSE
+mtp_ttft_ms[prose]           64.80   64.72  -0.13%   ±0.5%    ~ neutral
+mtp_acceptance[prose]        0.396   0.365  -7.84%   ±0.5%    - WORSE
+mtp_decode_tok_s[reasoning]  220.0   220.5  +0.21%   ±0.5%    ~ neutral
+mtp_ttft_ms[reasoning]       68.39   67.98  -0.59%   ±0.5%    + BETTER
+mtp_acceptance[reasoning]    0.705   0.705  +0.00%   ±0.5%    ~ neutral
+mtp_e2e_tok_s[all]           180.3   176.4  -2.14%   ±0.5%    - WORSE
+
+Greedy MTP output vs base:
+  code: DIFFERENT output tokens
+  prose: DIFFERENT output tokens
+  reasoning: identical output tokens
++ python -m bench run --suite quick --tag r23-fusions-off --compare results/baseline_v154.json
++ tail -5
+
+Greedy MTP output vs base:
+  code: DIFFERENT output tokens
+  prose: DIFFERENT output tokens
+  reasoning: identical output tokens
++ echo FINAL_DONE
+FINAL_DONE

@@ -1,0 +1,22 @@
++ TAG=all4b
++ shift
++ D=results/r23/nsys
++ mkdir -p results/r23/nsys
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader
+0 %, 42
++ for P in 0 32768
++ '[' 0 = 0 ']'
++ C=4
++ S=0
++ env nsys profile -f true -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o results/r23/nsys/all4b_p0 python -m bench.opbreak capture --past 0 --chunks 4
++ nsys export --type sqlite -f true -o results/r23/nsys/all4b_p0.sqlite results/r23/nsys/all4b_p0.nsys-rep
++ python bench/nsys_ops.py results/r23/nsys/all4b_p0.sqlite --stack ours --nchunks 4 --skip-groups 0 --json results/r23/nsys/ops_all4b_p0.json
++ rm -f results/r23/nsys/all4b_p0.sqlite
++ for P in 0 32768
++ '[' 32768 = 0 ']'
++ C=8
++ S=1
++ env nsys profile -f true -t cuda,nvtx --capture-range=cudaProfilerApi --capture-range-end=stop -o results/r23/nsys/all4b_p32768 python -m bench.opbreak capture --past 32768 --chunks 8
++ nsys export --type sqlite -f true -o results/r23/nsys/all4b_p32768.sqlite results/r23/nsys/all4b_p32768.nsys-rep
++ python bench/nsys_ops.py results/r23/nsys/all4b_p32768.sqlite --stack ours --nchunks 4 --skip-groups 1 --json results/r23/nsys/ops_all4b_p32768.json
++ rm -f results/r23/nsys/all4b_p32768.sqlite

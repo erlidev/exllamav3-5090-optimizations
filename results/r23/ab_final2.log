@@ -1,0 +1,15 @@
++ NAME=final2
++ shift
++ S=/workspace/results/scratch/r23ab_final2
++ rm -rf /workspace/results/scratch/r23ab_final2
++ mkdir -p /workspace/results/scratch/r23ab_final2
++ cp -r /workspace/exllamav3/exllamav3 /workspace/results/scratch/r23ab_final2/
++ export PYTHONPATH=/workspace/results/scratch/r23ab_final2:/workspace TORCH_EXTENSIONS_DIR=/cache/torch_extensions_r23ab
++ PYTHONPATH=/workspace/results/scratch/r23ab_final2:/workspace
++ TORCH_EXTENSIONS_DIR=/cache/torch_extensions_r23ab
++ python -c 'import exllamav3, exllamav3.ext; print(exllamav3.__file__)'
++ tail -1
+/workspace/results/scratch/r23ab_final2/exllamav3/__init__.py
++ nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,memory.used --format=csv,noheader
+0 %, 37, 2 MiB
++ bash bench/prefill_ab_sep.sh results/prefill_ab/r23_final_ab2.jsonl 2048,8192,32768,131072 2 3 - EXL3_PF_FUSE=0

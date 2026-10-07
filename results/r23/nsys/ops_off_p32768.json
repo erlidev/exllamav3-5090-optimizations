@@ -1,0 +1,315 @@
+{
+ "stack": "ours",
+ "nchunks": 4,
+ "kernels": 7797,
+ "kernel_ms": 1726.876893,
+ "span_ms": 1738.30934,
+ "busy_ms": 1726.876893,
+ "idle_ms": 11.432447,
+ "per_chunk_ms": {
+  "span": 434.577335,
+  "kernel": 431.71922325
+ },
+ "layers": {
+  "gdn": [
+   0,
+   1,
+   2,
+   4,
+   5,
+   6,
+   8,
+   9,
+   10,
+   12,
+   13,
+   14,
+   16,
+   17,
+   18,
+   20,
+   21,
+   22,
+   24,
+   25,
+   26,
+   28,
+   29,
+   30,
+   32,
+   33,
+   34,
+   36,
+   37,
+   38,
+   40,
+   41,
+   42,
+   44,
+   45,
+   46,
+   48,
+   49,
+   50,
+   52,
+   53,
+   54,
+   56,
+   57,
+   58,
+   60,
+   61,
+   62
+  ],
+  "attn": [
+   3,
+   7,
+   11,
+   15,
+   19,
+   23,
+   27,
+   31,
+   35,
+   39,
+   43,
+   47,
+   51,
+   55,
+   59,
+   63
+  ]
+ },
+ "ops": {
+  "gdn": {
+   "gate_up:gemm": {
+    "us_per_chunk": 76442.96075,
+    "launches": 192
+   },
+   "down_proj:gemm": {
+    "us_per_chunk": 38040.568,
+    "launches": 192
+   },
+   "in_proj_qkv:gemm": {
+    "us_per_chunk": 22606.76725,
+    "launches": 192
+   },
+   "in_proj_z:gemm": {
+    "us_per_chunk": 14061.31525,
+    "launches": 192
+   },
+   "out_proj:gemm": {
+    "us_per_chunk": 13249.68275,
+    "launches": 192
+   },
+   "gdn:scan(FLA)": {
+    "us_per_chunk": 11785.6215,
+    "launches": 1536
+   },
+   "norm": {
+    "us_per_chunk": 4958.81425,
+    "launches": 384
+   },
+   "gate_up:w_rebuild": {
+    "us_per_chunk": 3993.52475,
+    "launches": 96
+   },
+   "gdn:conv1d": {
+    "us_per_chunk": 3214.081,
+    "launches": 384
+   },
+   "down_proj:act_quant": {
+    "us_per_chunk": 3003.546,
+    "launches": 192
+   },
+   "residual/elementwise": {
+    "us_per_chunk": 2265.81475,
+    "launches": 192
+   },
+   "gdn:gated_norm": {
+    "us_per_chunk": 1962.86225,
+    "launches": 192
+   },
+   "gdn:gating/misc": {
+    "us_per_chunk": 1757.5175,
+    "launches": 960
+   },
+   "down_proj:w_rebuild": {
+    "us_per_chunk": 1670.6535,
+    "launches": 48
+   },
+   "gdn:in_proj_ba(fp16)": {
+    "us_per_chunk": 1548.717,
+    "launches": 768
+   },
+   "in_proj_z:act_quant": {
+    "us_per_chunk": 963.69175,
+    "launches": 192
+   },
+   "out_proj:act_quant": {
+    "us_per_chunk": 957.67475,
+    "launches": 192
+   },
+   "in_proj_qkv:w_rebuild": {
+    "us_per_chunk": 859.019,
+    "launches": 48
+   },
+   "gate_up:act_quant": {
+    "us_per_chunk": 838.82575,
+    "launches": 192
+   },
+   "in_proj_qkv:act_quant": {
+    "us_per_chunk": 772.7555,
+    "launches": 192
+   },
+   "out_proj:w_rebuild": {
+    "us_per_chunk": 543.3935,
+    "launches": 48
+   },
+   "in_proj_z:w_rebuild": {
+    "us_per_chunk": 530.6015,
+    "launches": 48
+   }
+  },
+  "attn": {
+   "attn:attention": {
+    "us_per_chunk": 165922.218,
+    "launches": 128
+   },
+   "gate_up:gemm": {
+    "us_per_chunk": 24065.907,
+    "launches": 60
+   },
+   "down_proj:gemm": {
+    "us_per_chunk": 11909.91825,
+    "launches": 60
+   },
+   "qkv_proj:gemm": {
+    "us_per_chunk": 10570.20925,
+    "launches": 64
+   },
+   "o_proj:gemm": {
+    "us_per_chunk": 4516.95775,
+    "launches": 64
+   },
+   "norm": {
+    "us_per_chunk": 1580.00625,
+    "launches": 124
+   },
+   "gate_up:w_rebuild": {
+    "us_per_chunk": 1267.33175,
+    "launches": 30
+   },
+   "attn:rope": {
+    "us_per_chunk": 1125.31525,
+    "launches": 64
+   },
+   "attn:misc_elementwise": {
+    "us_per_chunk": 972.188,
+    "launches": 128
+   },
+   "down_proj:act_quant": {
+    "us_per_chunk": 936.65025,
+    "launches": 60
+   },
+   "residual/elementwise": {
+    "us_per_chunk": 708.3465,
+    "launches": 60
+   },
+   "down_proj:w_rebuild": {
+    "us_per_chunk": 521.92975,
+    "launches": 15
+   },
+   "qkv_proj:w_rebuild": {
+    "us_per_chunk": 483.705,
+    "launches": 48
+   },
+   "o_proj:act_quant": {
+    "us_per_chunk": 294.578,
+    "launches": 64
+   },
+   "gate_up:act_quant": {
+    "us_per_chunk": 269.36875,
+    "launches": 60
+   },
+   "qkv_proj:act_quant": {
+    "us_per_chunk": 258.32875,
+    "launches": 64
+   },
+   "o_proj:w_rebuild": {
+    "us_per_chunk": 185.1845,
+    "launches": 16
+   },
+   "attn:kv_write": {
+    "us_per_chunk": 102.672,
+    "launches": 64
+   }
+  }
+ },
+ "per_layer_us_per_chunk": {
+  "0": 4243.7655,
+  "1": 4120.93275,
+  "2": 4078.29275,
+  "3": 13736.3945,
+  "4": 4226.037,
+  "5": 4348.8135,
+  "6": 4362.5255,
+  "7": 14456.2925,
+  "8": 4286.4055,
+  "9": 4267.14075,
+  "10": 4271.845,
+  "11": 14366.2205,
+  "12": 4315.96525,
+  "13": 4309.90175,
+  "14": 4296.5335,
+  "15": 14343.1575,
+  "16": 4310.50975,
+  "17": 4303.2855,
+  "18": 4296.78175,
+  "19": 14337.96525,
+  "20": 4308.43725,
+  "21": 4301.45375,
+  "22": 4310.0695,
+  "23": 14319.5015,
+  "24": 4316.7095,
+  "25": 4299.82975,
+  "26": 4296.1575,
+  "27": 14267.541,
+  "28": 4307.18975,
+  "29": 4300.38975,
+  "30": 4295.65325,
+  "31": 14269.60525,
+  "32": 4322.62975,
+  "33": 4299.1335,
+  "34": 4293.59775,
+  "35": 14265.189,
+  "36": 4309.52575,
+  "37": 4299.9655,
+  "38": 4296.8375,
+  "39": 14277.77325,
+  "40": 4320.0855,
+  "41": 4299.1095,
+  "42": 4294.0455,
+  "43": 14294.19725,
+  "44": 4302.5495,
+  "45": 4298.2935,
+  "46": 4290.18175,
+  "47": 14269.149,
+  "48": 4317.76575,
+  "49": 4302.33375,
+  "50": 4295.1255,
+  "51": 14278.76525,
+  "52": 4303.19775,
+  "53": 4295.9815,
+  "54": 4293.71775,
+  "55": 14303.85325,
+  "56": 4307.3975,
+  "57": 4309.19775,
+  "58": 4300.2855,
+  "59": 14290.95725,
+  "60": 4314.42975,
+  "61": 4296.9495,
+  "62": 4291.4455,
+  "63": 11614.25275
+ }
+}

@@ -1,0 +1,24 @@
+ours: 6401 kernels, 4 chunks, kernel 1817.57 ms, span 1828.59 ms, idle 11.03 ms (0.6%)
+--- gdn (48 layers) ms/chunk total, us/layer/chunk
+  residual/elementwise                      128.809 ms    2683.5 us/layer  n=912
+  in_proj_qkv:gemm                           22.641 ms     471.7 us/layer  n=192
+  in_proj_z:gemm                             13.978 ms     291.2 us/layer  n=192
+  in_proj_qkvz:gemm                          13.276 ms     276.6 us/layer  n=192
+  gdn:scan(FLA)                              11.788 ms     245.6 us/layer  n=1536
+  gdn:gating/misc                             3.576 ms      74.5 us/layer  n=1152
+  gdn:conv1d                                  3.188 ms      66.4 us/layer  n=384
+  gdn:in_proj_ba(fp16)                        1.616 ms      33.7 us/layer  n=768
+  in_proj_qkv:w_rebuild                       0.851 ms      17.7 us/layer  n=48
+  in_proj_qkvz:w_rebuild                      0.560 ms      11.7 us/layer  n=48
+  in_proj_z:w_rebuild                         0.523 ms      10.9 us/layer  n=48
+--- attn (16 layers) ms/chunk total, us/layer/chunk
+  attn:attention                            194.947 ms   12184.2 us/layer  n=128
+  residual/elementwise                       40.390 ms    2524.4 us/layer  n=289
+  qkv_proj:gemm                              10.588 ms     661.7 us/layer  n=64
+  o_proj:gemm                                 4.513 ms     282.1 us/layer  n=64
+  attn:rope                                   1.123 ms      70.2 us/layer  n=64
+  attn:misc_elementwise                       0.970 ms      60.6 us/layer  n=128
+  qkv_proj:w_rebuild                          0.470 ms      29.4 us/layer  n=48
+  o_proj:act_quant                            0.295 ms      18.5 us/layer  n=64
+  o_proj:w_rebuild                            0.187 ms      11.7 us/layer  n=16
+  attn:kv_write                               0.103 ms       6.4 us/layer  n=64

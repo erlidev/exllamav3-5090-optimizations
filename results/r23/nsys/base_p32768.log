@@ -1,0 +1,8 @@
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-add7.qdstrm'
+[1/1] [0%                          ] base_p32768.nsys-repProcessing events...
+[1/1] [0%                          ] base_p32768.nsys-rep[1/1] [==========48%               ] base_p32768.nsys-rep[1/1] [=======================95%  ] base_p32768.nsys-rep[1/1] [=======================96%  ] base_p32768.nsys-rep[1/1] [========================97% ] base_p32768.nsys-rep[1/1] [0%                          ] base_p32768.nsys-rep[1/1] [=16%                        ] base_p32768.nsys-rep[1/1] [11%                         ] base_p32768.nsys-rep[1/1] [===24%                      ] base_p32768.nsys-rep[1/1] [=======36%                  ] base_p32768.nsys-rep[1/1] [==========49%               ] base_p32768.nsys-rep[1/1] [===========50%              ] base_p32768.nsys-rep[1/1] [========================100%] base_p32768.nsys-rep[1/1] [========================100%] base_p32768.nsys-rep
+OPBREAK {"past": 32768, "chunks": 8, "group": 4, "wall_s": 3.5477330340072513, "tok_s": 4618.160341533328}
+Generated:
+	/workspace/results/r23/nsys/base_p32768.nsys-rep

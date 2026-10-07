@@ -1,0 +1,8 @@
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-d54f.qdstrm'
+[1/1] [0%                          ] off_p32768.nsys-repProcessing events...
+[1/1] [0%                          ] off_p32768.nsys-rep[1/1] [5%                          ] off_p32768.nsys-rep[1/1] [===========50%              ] off_p32768.nsys-rep[1/1] [=======================95%  ] off_p32768.nsys-rep[1/1] [=======================96%  ] off_p32768.nsys-rep[1/1] [========================97% ] off_p32768.nsys-rep[1/1] [0%                          ] off_p32768.nsys-rep[1/1] [11%                         ] off_p32768.nsys-rep[1/1] [===23%                      ] off_p32768.nsys-rep[1/1] [=======36%                  ] off_p32768.nsys-rep[1/1] [==========48%               ] off_p32768.nsys-rep[1/1] [===========50%              ] off_p32768.nsys-rep[1/1] [========================100%] off_p32768.nsys-rep[1/1] [========================100%] off_p32768.nsys-rep
+OPBREAK {"past": 32768, "chunks": 8, "group": 4, "wall_s": 3.3505184531677514, "tok_s": 4889.989483421507}
+Generated:
+	/workspace/results/r23/nsys/off_p32768.nsys-rep

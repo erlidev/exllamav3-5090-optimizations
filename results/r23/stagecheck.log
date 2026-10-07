@@ -1,0 +1,86 @@
++ R=/workspace/results/scratch/r23stage
++ export TORCH_EXTENSIONS_DIR=/cache/torch_extensions_r23stage
++ TORCH_EXTENSIONS_DIR=/cache/torch_extensions_r23stage
++ for st in A:swiglu_q8 B:swiglu_q8,norm_q8 C:swiglu_q8,norm_q8,gnorm_q8
++ x=A
++ tests=swiglu_q8
++ rm -rf /workspace/results/scratch/r23stage
++ mkdir -p /workspace/results/scratch/r23stage
++ cp -r /workspace/exllamav3 /workspace/results/scratch/r23stage/
++ tar xf /workspace/results/r23/stageA.tar -C /workspace/results/scratch/r23stage
++ export PYTHONPATH=/workspace/results/scratch/r23stage/exllamav3:/workspace
++ PYTHONPATH=/workspace/results/scratch/r23stage/exllamav3:/workspace
++ python -c 'import exllamav3; print(exllamav3.__file__)'
+/workspace/results/scratch/r23stage/exllamav3/exllamav3/__init__.py
++ python -m bench.fusion_test --tests swiglu_q8 --m 2048,1500 --no-time
++ grep -E 'OK|FAIL|Error'
++ sed 's/^/stageA /'
++ tail -4
+stageA swiglu_q8 M= 2048 lim=8.0: OK (covered True)
+stageA swiglu_q8 M= 1500 lim=0.0: OK (covered True)
+stageA swiglu_q8 M= 1500 lim=8.0: OK (covered True)
+stageA ALL OK
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep -E 'CHUNKNUM|Error'
++ sed 's/^/stageA /'
+stageA CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ python -m bench correctness --strict --tag r23-stageA
++ grep correctness:
++ sed 's/^/stageA /'
+stageA correctness: PASS (strict)
++ for st in A:swiglu_q8 B:swiglu_q8,norm_q8 C:swiglu_q8,norm_q8,gnorm_q8
++ x=B
++ tests=swiglu_q8,norm_q8
++ rm -rf /workspace/results/scratch/r23stage
++ mkdir -p /workspace/results/scratch/r23stage
++ cp -r /workspace/exllamav3 /workspace/results/scratch/r23stage/
++ tar xf /workspace/results/r23/stageB.tar -C /workspace/results/scratch/r23stage
++ export PYTHONPATH=/workspace/results/scratch/r23stage/exllamav3:/workspace
++ PYTHONPATH=/workspace/results/scratch/r23stage/exllamav3:/workspace
++ python -c 'import exllamav3; print(exllamav3.__file__)'
+/workspace/results/scratch/r23stage/exllamav3/exllamav3/__init__.py
++ python -m bench.fusion_test --tests swiglu_q8,norm_q8 --m 2048,1500 --no-time
++ grep -E 'OK|FAIL|Error'
++ sed 's/^/stageB /'
++ tail -4
+stageB norm_q8 M= 1500 dim=2048 x=float32 w=bfloat16 res=True bases=1: OK
+stageB norm_q8 M= 1500 dim=8192 x=float32 w=bfloat16 res=True bases=1: OK
+stageB norm_q8 M= 1500 dim=1152 x=float32 w=bfloat16 res=True bases=1: OK
+stageB ALL OK
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep -E 'CHUNKNUM|Error'
++ sed 's/^/stageB /'
+stageB CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ python -m bench correctness --strict --tag r23-stageB
++ grep correctness:
++ sed 's/^/stageB /'
+stageB correctness: PASS (strict)
++ for st in A:swiglu_q8 B:swiglu_q8,norm_q8 C:swiglu_q8,norm_q8,gnorm_q8
++ x=C
++ tests=swiglu_q8,norm_q8,gnorm_q8
++ rm -rf /workspace/results/scratch/r23stage
++ mkdir -p /workspace/results/scratch/r23stage
++ cp -r /workspace/exllamav3 /workspace/results/scratch/r23stage/
++ tar xf /workspace/results/r23/stageC.tar -C /workspace/results/scratch/r23stage
++ export PYTHONPATH=/workspace/results/scratch/r23stage/exllamav3:/workspace
++ PYTHONPATH=/workspace/results/scratch/r23stage/exllamav3:/workspace
++ python -c 'import exllamav3; print(exllamav3.__file__)'
+/workspace/results/scratch/r23stage/exllamav3/exllamav3/__init__.py
++ python -m bench.fusion_test --tests swiglu_q8,norm_q8,gnorm_q8 --m 2048,1500 --no-time
++ grep -E 'OK|FAIL|Error'
++ sed 's/^/stageC /'
++ tail -4
+stageC gnorm_q8 M= 2048 gate=bfloat16 w=float32: OK
+stageC gnorm_q8 M= 1500 gate=float32 w=bfloat16: OK
+stageC gnorm_q8 M= 1500 gate=bfloat16 w=float32: OK
+stageC ALL OK
++ python -m bench.chunk_numerics --chunks 2048 --context 16384 --tail 2048 --against results/r23/ref_q8row_off_16k_t2048.pt
++ grep -E 'CHUNKNUM|Error'
++ sed 's/^/stageC /'
+stageC CHUNKNUM {"context": 16384, "group": 4, "repeat_bit_exact": true, "saved_vs_this": {"bit_exact": true, "mean_kl": 0.0, "max_kl": 0.0, "top1": 1.0, "max_abs_dlogit": 0.0}}
++ python -m bench correctness --strict --tag r23-stageC
++ grep correctness:
++ sed 's/^/stageC /'
+stageC correctness: PASS (strict)
++ echo STAGES_DONE
+STAGES_DONE

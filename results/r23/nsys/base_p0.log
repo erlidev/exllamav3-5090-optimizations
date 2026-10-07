@@ -1,0 +1,8 @@
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-9fdb.qdstrm'
+[1/1] [0%                          ] base_p0.nsys-repProcessing events...
+[1/1] [0%                          ] base_p0.nsys-rep[1/1] [==========48%               ] base_p0.nsys-rep[1/1] [=======================95%  ] base_p0.nsys-rep[1/1] [=======================96%  ] base_p0.nsys-rep[1/1] [========================97% ] base_p0.nsys-rep[1/1] [0%                          ] base_p0.nsys-rep[1/1] [===23%                      ] base_p0.nsys-rep[1/1] [==========48%               ] base_p0.nsys-rep[1/1] [===========50%              ] base_p0.nsys-rep[1/1] [========================100%] base_p0.nsys-rep[1/1] [========================100%] base_p0.nsys-rep
+OPBREAK {"past": 0, "chunks": 4, "group": 4, "wall_s": 1.1491184821352363, "tok_s": 7128.94286129488}
+Generated:
+	/workspace/results/r23/nsys/base_p0.nsys-rep

@@ -1,0 +1,8 @@
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-25a6.qdstrm'
+[1/1] [0%                          ] off_p0.nsys-repProcessing events...
+[1/1] [0%                          ] off_p0.nsys-rep[1/1] [===23%                      ] off_p0.nsys-rep[1/1] [==========47%               ] off_p0.nsys-rep[1/1] [===========50%              ] off_p0.nsys-rep[1/1] [========================100%] off_p0.nsys-rep[1/1] [========================100%] off_p0.nsys-rep
+OPBREAK {"past": 0, "chunks": 4, "group": 4, "wall_s": 1.141790271969512, "tok_s": 7174.697666559504}
+Generated:
+	/workspace/results/r23/nsys/off_p0.nsys-rep
