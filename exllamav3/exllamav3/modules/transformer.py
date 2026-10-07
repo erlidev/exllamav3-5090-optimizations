@@ -188,16 +188,22 @@ class TransformerBlock(Module):
                     y, pq = self._pre_norm(self.mlp_norm, self.mlp, x, params)
                 else:
                     y = x.half()
-            y = self._sub_forward(self.mlp, y, params, pq)
-            pq = None
-            if self.mlp_resid_scalar is not None:
-                y *= self.mlp_resid_scalar
-            if self.mlp_hc:
-                x = self.mlp_hc.apply_(x, y, hc_post, hc_comb, params)
-            elif self.mlp_post_norm:
-                self.mlp_post_norm.forward(y, params, residual = x)
+            # INT8 prefill: x += mlp(y) with the add in the down GEMM's epilogue (fusion RESID_EPI)
+            if not self.mlp_hc and not self.mlp_post_norm and self.mlp_resid_scalar is None and \
+                    type(self.mlp) is GatedMLP and \
+                    self._sub_forward(self.mlp, y, params, pq, lambda: self.mlp.forward_resid(y, params, x)):
+                pass
             else:
-                x += y
+                y = self._sub_forward(self.mlp, y, params, pq)
+                if self.mlp_resid_scalar is not None:
+                    y *= self.mlp_resid_scalar
+                if self.mlp_hc:
+                    x = self.mlp_hc.apply_(x, y, hc_post, hc_comb, params)
+                elif self.mlp_post_norm:
+                    self.mlp_post_norm.forward(y, params, residual = x)
+                else:
+                    x += y
+            pq = None
 
         if export_state:
             s = params.get("export_states")
@@ -238,13 +244,16 @@ class TransformerBlock(Module):
         return y, (exl3_int8.PreQuant(y, ops), plan)
 
 
-    def _sub_forward(self, sub, y: torch.Tensor, params: dict, pq):
-        """sub.forward(y, params), with y's pre-quantized INT8 operands available to its linears (see _pre_norm)"""
+    def _sub_forward(self, sub, y: torch.Tensor, params: dict, pq, fn = None):
+        """sub.forward(y, params) (or fn()), with y's pre-quantized INT8 operands available to its linears (see
+        _pre_norm)"""
+        if fn is None:
+            fn = lambda: sub.forward(y, params)
         if pq is None:
-            return sub.forward(y, params)
+            return fn()
         pq, plan = pq
         with exl3_int8.prequant_scope(pq):
-            out = sub.forward(y, params)
+            out = fn()
         rows = y.numel() // y.shape[-1]
         self.__dict__["_q8_plans"][(id(sub), rows)] = pq.plan(plan)[:4]
         return out

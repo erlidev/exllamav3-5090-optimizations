@@ -327,11 +327,19 @@ class LinearEXL3:
         return *self._int8_act(x2), *self._int8_weights()
 
 
-    def forward_int8_q(self, xq: torch.Tensor, sa: torch.Tensor, out_shape, out_dtype = None) -> torch.Tensor | None:
+    def forward_int8_q(self, xq: torch.Tensor, sa: torch.Tensor, out_shape, out_dtype = None,
+                       resid: torch.Tensor | None = None) -> torch.Tensor | None:
         """INT8 GEMM on an activation operand produced elsewhere (a fused producer, exl3_int8.FUSIONS) in this
-        linear's basis; equals reconstruct_hgemm(x) for the x the operand was quantized from. None = not covered"""
+        linear's basis; equals reconstruct_hgemm(x) for the x the operand was quantized from. With resid (fp32, no
+        bias): resid += the product in the GEMM epilogue (fusion RESID_EPI; bit-identical to resid += y for an fp32
+        y) and returns resid. None = not covered (nothing written)"""
         rows = xq.shape[0]
         wq, sw = self._int8_weights()
+        if resid is not None:
+            assert self.bias is None and resid.dtype == torch.float
+            if not ext.igemm_tma(xq, sa, wq, sw, None, None, None, None, resid.view(rows, self.out_features), 2, 0.0, -1):
+                return None
+            return resid
         y = torch.empty(out_shape, dtype = out_dtype or self.default_out_dtype, device = xq.device)
         if not ext.igemm_tma(xq, sa, wq, sw, None, None, None, None, y.view(rows, self.out_features),
                              1 if y.dtype == torch.float else 0, 0.0, -1):

@@ -146,6 +146,7 @@ FUSIONS = (
     "SWIGLU_Q8",    # MLP: the gate/up SwiGLU GEMM epilogue emits down_proj's INT8 operand (no fp16 product, no quant)
     "NORM_Q8",      # transformer block: the pre-sublayer RMSNorm also emits the sublayer's INT8 input operands
     "GNORM_Q8",     # GDN: the gated output RMSNorm emits out_proj's INT8 operand (no fp16 output, no quant)
+    "RESID_EPI",    # transformer block: the MLP residual add in the down_proj GEMM epilogue (fp32 residual stream)
 )
 
 _fusion_override: dict[str, bool] = {}

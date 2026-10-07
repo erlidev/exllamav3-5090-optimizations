@@ -941,10 +941,27 @@ class GatedMLP(Module):
         return to2(d, out_dtype, self.out_dtype)
 
 
-    def _swiglu_down_q8(self, s: int, x: torch.Tensor, params: dict) -> torch.Tensor | None:
+    def forward_resid(self, x: torch.Tensor, params: dict, resid: torch.Tensor) -> bool:
+        """resid += forward(x, params) with the add in the down GEMM's epilogue (INT8 prefill fusion RESID_EPI, fork
+        note 23; bit-identical for an fp32 residual stream and an fp32 down output). False = not applicable, nothing
+        done (the caller runs forward() and the add)"""
+        bsz, q_len, dim = x.shape
+        if self.num_slices != 1 or self.tp_reduce or params.get("q_mlp_slice") is not None or \
+                (self.bc is not None and bsz * q_len <= MAX_BSZN) or \
+                (self.multi_gu[0] is not None and bsz * q_len <= 32) or \
+                self.out_dtype not in (None, torch.float) or resid.dtype != torch.float or \
+                not resid.is_contiguous() or resid.shape != x.shape[:-1] + (self.downs[0].out_features,) or \
+                not exl3_int8.fusion_on("RESID_EPI"):
+            return False
+        return self._swiglu_down_q8(0, x, params, resid = resid) is not None
+
+
+    def _swiglu_down_q8(self, s: int, x: torch.Tensor, params: dict,
+                        resid: torch.Tensor | None = None) -> torch.Tensor | None:
         """INT8 prefill (fusion SWIGLU_Q8, fork note 23): the single-A gate/up GEMM quantizes silu(g) * u to down's
         INT8 operand in its epilogue and the down GEMM consumes it; bit-identical to _swiglu_fused + down.forward.
-        Returns down's output, or None (not applicable: the caller runs the unfused path)"""
+        Returns down's output (with resid: resid += it in the down GEMM's epilogue, returns resid), or None (not
+        applicable: nothing done, the caller runs the unfused path)"""
         if self.activation_fn != "silu" or self.interm_div != 1.0 or self.interm_dtype not in (None, torch.half):
             return None
         if "capture_sens" in params or not exl3_int8.fusion_on("SWIGLU_Q8"):
@@ -956,10 +973,12 @@ class GatedMLP(Module):
         if di is None or gi.out_features != ui.out_features or gi.in_features != ui.in_features or \
                 di.in_features != gi.out_features:
             return None
+        if resid is not None and (di.bias is not None or (di.default_out_dtype or torch.half) != torch.float):
+            return None
         q = gi.forward_swiglu_q8(ui, x, self.act_limit, di)
         if q is None:
             return None
-        d = di.forward_int8_q(*q, x.shape[:-1] + (di.out_features,))
+        d = di.forward_int8_q(*q, x.shape[:-1] + (di.out_features,), resid = resid)
         if d is None:
             # not covered (never expected for an int8-eligible linear): redo the projection unfused
             a = self._swiglu_fused(s, x, params)
@@ -969,6 +988,9 @@ class GatedMLP(Module):
                 a = torch.empty_like(u, dtype = torch.half)
                 self.activation_fn_call(g, u, a, self.act_limit)
             d = self.downs[s].forward(a, params)
+            if resid is not None:
+                resid += d
+                d = resid
         return d
 
 

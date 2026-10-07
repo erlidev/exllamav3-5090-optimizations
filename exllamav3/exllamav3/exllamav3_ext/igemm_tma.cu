@@ -338,6 +338,16 @@ igemm_kernel
             issue(kt - 1 + STAGES);
         }
 
+        // Residual-add epilogue: prefetch this CTA's C tile (BM rows x BN fp32) into L2 a few k tiles before the end,
+        // so the epilogue's read of the residual stream is not exposed (1 CTA per SM; 05 / 06: without it the fused
+        // add lost to the separate add kernel)
+        if constexpr (EPI == EPI_F32_ADD)
+        {
+            constexpr int PF_AHEAD = 8;
+            if (kt == max(KT - PF_AHEAD, 0) && threadIdx.x < BM && m0 + (int) threadIdx.x < M)
+                bulk_prefetch_l2(reinterpret_cast<const float*>(out) + (long long) (m0 + threadIdx.x) * ldc + n0,
+                                 BN * 4);
+        }
 
         if (last_of_block)
         {
@@ -400,6 +410,40 @@ igemm_kernel
                         *reinterpret_cast<half2*>(p) = swiglu_pair(swiglu_stage_get<BN_OUT>(xs, r, c), u2, act_limit);
                     }
         }
+        return;
+    }
+
+    if constexpr (EPI == EPI_F32_ADD)
+    {
+        // C += acc: issue every load of the C tile before the first store (a load-add-store per pair would serialize
+        // the loads behind the possibly aliasing stores); same additions as epi_store_pair<EPI_F32_ADD>
+        float2 cr[MT][NT][2];
+        #pragma unroll
+        for (int i = 0; i < MT; ++i)
+            #pragma unroll
+            for (int j = 0; j < NT; ++j)
+                #pragma unroll
+                for (int h = 0; h < 2; ++h)
+                {
+                    const int row = m0 + wm * WM + i * 16 + g + h * 8;
+                    const int col = n0 + wn * WN + j * 8 + t * 2;
+                    if (row < M)
+                        cr[i][j][h] = *reinterpret_cast<const float2*>(reinterpret_cast<const float*>(out) +
+                                                                       (long long) row * ldc + col);
+                }
+        #pragma unroll
+        for (int i = 0; i < MT; ++i)
+            #pragma unroll
+            for (int j = 0; j < NT; ++j)
+                #pragma unroll
+                for (int h = 0; h < 2; ++h)
+                {
+                    const int row = m0 + wm * WM + i * 16 + g + h * 8;
+                    const int col = n0 + wn * WN + j * 8 + t * 2;
+                    if (row < M)
+                        *reinterpret_cast<float2*>(reinterpret_cast<float*>(out) + (long long) row * ldc + col) =
+                            make_float2(cr[i][j][h].x + acc[i][j][h * 2], cr[i][j][h].y + acc[i][j][h * 2 + 1]);
+                }
         return;
     }
 
