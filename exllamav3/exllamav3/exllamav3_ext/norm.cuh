@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ATen/Tensor.h>
+#include <vector>
 
 class Graph;
 
@@ -76,4 +77,19 @@ void rms_norm_gr
     float constant_scale,
     bool span_heads,
     Graph* graph
+);
+
+// INT8 prefill fusions (norm.cu): norms that also emit the INT8 activation operands of their consumers
+void rms_norm_q8
+(
+    at::Tensor x,
+    c10::optional<at::Tensor> w,
+    c10::optional<at::Tensor> y,
+    c10::optional<at::Tensor> r,
+    float epsilon,
+    float constant_bias,
+    float constant_scale,
+    std::vector<at::Tensor> suh,
+    std::vector<at::Tensor> xq,
+    std::vector<at::Tensor> sa
 );

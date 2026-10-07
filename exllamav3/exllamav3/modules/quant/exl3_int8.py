@@ -144,6 +144,7 @@ class weight_group_scope:
 #   EXL3_FUSE_<NAME>=0         one fusion off (names in FUSIONS)
 FUSIONS = (
     "SWIGLU_Q8",    # MLP: the gate/up SwiGLU GEMM epilogue emits down_proj's INT8 operand (no fp16 product, no quant)
+    "NORM_Q8",      # transformer block: the pre-sublayer RMSNorm also emits the sublayer's INT8 input operands
 )
 
 _fusion_override: dict[str, bool] = {}
@@ -172,3 +173,62 @@ def set_fusion(name: str | None, on: bool | None):
         else:
             _fusion_override[n] = on
 
+
+
+# Pre-quantized activations (fusion NORM_Q8): a producer kernel that writes a tensor x also emitted the INT8 operands of
+# x for some linears (keyed by the LinearEXL3 whose basis they are in). While the consumer runs inside
+# prequant_scope(pq), the INT8 linears look their operand up here instead of quantizing x; misses quantize x as usual
+# (x is always written), so a stale or incomplete set only costs time, never correctness. The producer learns which
+# bases a consumer requests (PreQuant.plan()) and emits exactly those next time.
+
+class PreQuant:
+    __slots__ = ("x", "ops", "used", "missed")
+
+    def __init__(self, x: torch.Tensor, ops: dict):
+        self.x = x
+        self.ops = ops                  # id(LinearEXL3) -> (xq, sa)
+        self.used = set()
+        self.missed = []
+
+    def lookup(self, x2: torch.Tensor, linear):
+        x = self.x
+        if x2.data_ptr() != x.data_ptr() or x2.numel() != x.numel() or x2.shape[-1] != x.shape[-1] or \
+                not x2.is_contiguous():
+            return None
+        op = self.ops.get(id(linear))
+        if op is None:
+            if all(l is not linear for l in self.missed):
+                self.missed.append(linear)
+        else:
+            self.used.add(id(linear))
+        return op
+
+    def plan(self, prev: list) -> list:
+        """The bases to emit next time: the ones used now plus the ones requested and missed"""
+        return [l for l in prev if id(l) in self.used] + self.missed
+
+
+prequant: PreQuant | None = None
+
+
+class prequant_scope:
+
+    def __init__(self, pq: PreQuant | None):
+        self.pq = pq
+
+    def __enter__(self):
+        global prequant
+        self.prev = prequant
+        prequant = self.pq
+        return self.pq
+
+    def __exit__(self, *exc):
+        global prequant
+        prequant = self.prev
+        return False
+
+
+def lookup_act(x2: torch.Tensor, linear):
+    """(xq, sa) of x2 in linear's basis if a producer emitted it (fusion NORM_Q8), else None"""
+    pq = prequant
+    return pq.lookup(x2, linear) if pq is not None else None

@@ -174,6 +174,47 @@ class RMSNorm(Module):
 
         return y
 
+    def q8_ok(self, x: torch.Tensor) -> bool:
+        """True if forward_q8 covers input x (fp16 output; exllamav3_ext.rms_norm_q8)"""
+        return (
+            not self.span_heads and self.groups == 1 and x.dtype in (torch.half, torch.float) and
+            x.is_contiguous() and x.dim() >= 2 and x.shape[-1] % 128 == 0 and x.shape[-1] <= 8192 and
+            (self.weight is None or self.weight.dtype in (torch.half, torch.bfloat16))
+        )
+
+    def forward_q8(
+        self,
+        x: torch.Tensor,
+        params,
+        linears: list,
+        residual_in: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, dict]:
+        """forward(x, out_dtype = torch.half[, residual_in]) that also emits, in the same kernel, the INT8 activation
+        operands of its output for the given LinearEXL3s (their bases; INT8 prefill fusion NORM_Q8, fork note 23).
+        Bit-identical to forward() + each linear's int8_quant_act. Returns (y, {id(linear): (xq, sa)})."""
+        dim = x.shape[-1]
+        rows = x.numel() // dim
+        y = torch.empty_like(x, dtype = torch.half)
+        bufs = [l._int8_act_buffers(rows, x.device) for l in linears]
+        ext.rms_norm_q8(
+            x.view(rows, dim),
+            self.weight,
+            y.view(rows, dim),
+            residual_in.view(rows, dim) if residual_in is not None else None,
+            self.rms_norm_eps,
+            self.constant_bias,
+            self.constant_scale,
+            [l.suh for l in linears],
+            [b[0] for b in bufs],
+            [b[1] for b in bufs],
+        )
+        if self.key in params.get("export_state_norm_keys", ()):
+            states = params.get("export_states")
+            if states is None:
+                states = params["export_states"] = []
+            states.append(y.half())
+        return y, {id(l): b for l, b in zip(linears, bufs)}
+
     def make_tp_allocation(self, options: dict) -> list[TPAllocation]:
         if self.unweighted:
             return []

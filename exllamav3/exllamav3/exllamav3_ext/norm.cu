@@ -722,3 +722,242 @@ void gated_rms_norm
 {
     gated_rms_norm_gr(x, w, y, g, epsilon, constant_bias, nullptr, w_groups, gate_first, gate_act);
 }
+
+
+// ---------------------------------------------------------------------------------------------------------------
+// INT8 prefill fusions (sm_120, fork note 23-int8-prefill-fusions): norms that also emit the INT8 activation operands
+// of the GEMMs that consume their output (igemm_tma.cu: x * suh -> H128 -> per (row, 128-K block) INT8, block scales in
+// the igemm_layout.cuh layout). The norm arithmetic is exactly rms_norm_kernel's / gated_rms_norm_kernel's (same
+// thread -> column mapping, same accumulation and reduction order), and each warp quantizes whole 128-element blocks
+// with int8_quant_block128 from the fp16-rounded output values, so the operands are bit-identical to the unfused norm
+// followed by int8_quant_act (one per basis). The fp16 output is written only if y is given.
+
+#include "int8_act_quant.cuh"
+#include "igemm_layout.cuh"
+
+#define NQ8_MAX 4
+
+struct NormQ8
+{
+    const half* suh[NQ8_MAX];
+    int8_t* xq[NQ8_MAX];
+    float* sa[NQ8_MAX];
+    int ld_sa[NQ8_MAX];
+    int S;
+};
+
+__device__ __forceinline__ half4 to_half4(const float4& f4)
+{
+    return half4
+    (
+        __halves2half2(__float2half_rn(f4.x), __float2half_rn(f4.y)),
+        __halves2half2(__float2half_rn(f4.z), __float2half_rn(f4.w))
+    );
+}
+
+// Quantize the warp's 128-element block kb of row m (lane l holds elements 4l .. 4l + 3) for every basis
+__device__ __forceinline__ void nq8_emit(const NormQ8& q, const half4 h4, int m, int kb, int K, int lane, bool fo)
+{
+    const int rs = fo ? igemm_fo_row(m) : m;
+    #pragma unroll 1
+    for (int s = 0; s < q.S; ++s)
+    {
+        const half4 s4 = reinterpret_cast<const half4*>(q.suh[s] + kb * 128)[lane];
+        int8_quant_block128_store(h4, s4, lane, q.xq[s] + (size_t) m * K + kb * 128,
+                                  q.sa[s] + (size_t) kb * q.ld_sa[s] + rs);
+    }
+}
+
+// rms_norm_kernel (res_mode RES_NONE / RES_IN, fp16 output) + INT8 operands. One block per row, blockDim.x =
+// min(1024, dim / 4) (dim % 128 == 0, dim <= 8192: at most two float4 columns per thread, kept in registers instead of
+// re-read; the values are the same)
+template <int res_mode, typename input_t, typename weight_t, typename residual_t>
+__global__ __launch_bounds__(NUM_THREADS)
+void rms_norm_q8_kernel
+(
+    const input_t* __restrict__ x,
+    const weight_t* __restrict__ w,
+    half* __restrict__ y,
+    residual_t* __restrict__ r,
+    const float epsilon,
+    const int rows,
+    const int dim,
+    const float constant_bias,
+    const float constant_scale,
+    const __grid_constant__ NormQ8 q,
+    const bool fo
+)
+{
+    pdl_trigger_dependents();
+
+    constexpr bool input_fp16 = std::is_same_v<input_t, half>;
+    constexpr bool weight_bf16 = std::is_same_v<weight_t, bfloat16>;
+    constexpr bool residual_fp16 = std::is_same_v<residual_t, half>;
+
+    const int t = threadIdx.x;
+    const int warp_id = threadIdx.x / 32;
+    const int lane_id = threadIdx.x % 32;
+    const int row = blockIdx.x;
+    const size_t row_off = (size_t) row * dim;
+    const int columns = dim / 4;
+
+    float4 xv[2];
+    float sum = 0.0f;
+    #pragma unroll
+    for (int i = 0; i < 2; ++i)
+    {
+        const int column = t + i * blockDim.x;
+        if (column >= columns) break;
+        float4 x4;
+        if constexpr (input_fp16) read_half4<true>(x4, ((const half4*) (x + row_off)) + column);
+        else                      read_float4(x4, ((const float4*) (x + row_off)) + column);
+        if constexpr (res_mode == RES_IN)
+        {
+            // r += x, rounded to the residual dtype (rms_norm_kernel's add_resid_in)
+            float4 r4;
+            if constexpr (residual_fp16) read_half4<false>(r4, ((const half4*) (r + row_off)) + column);
+            else                         read_float4(r4, ((const float4*) (r + row_off)) + column);
+            x4.x += r4.x;
+            x4.y += r4.y;
+            x4.z += r4.z;
+            x4.w += r4.w;
+            if constexpr (residual_fp16)
+            {
+                const half4 h4 = to_half4(x4);
+                WRITE64(((half4*) (r + row_off)) + column, h4);
+                x4.x = LOW_TO_FLOAT(h4.x);
+                x4.y = HIGH_TO_FLOAT(h4.x);
+                x4.z = LOW_TO_FLOAT(h4.y);
+                x4.w = HIGH_TO_FLOAT(h4.y);
+            }
+            else
+                write_float4(x4, ((float4*) (r + row_off)) + column);
+        }
+        sum = sum_sq4(sum, x4);
+        xv[i] = x4;
+    }
+    sum = reduce_dyn(sum, warp_id, lane_id);
+    const float rmf = rsqrtf(sum / (float) dim + epsilon) * constant_scale;
+
+    #pragma unroll
+    for (int i = 0; i < 2; ++i)
+    {
+        const int column = t + i * blockDim.x;
+        if (column >= columns) break;           // warp-uniform: columns % 32 == 0, blockDim.x % 32 == 0
+        float4 x4 = xv[i];
+        if (w)
+        {
+            float4 w4;
+            if constexpr (weight_bf16) read_bfloat164   (w4, ((const bfloat164*) w) + column);
+            else                       read_half4<false>(w4, ((const half4*)     w) + column);
+            if (constant_bias != 0.0f)
+            {
+                w4.x += constant_bias;
+                w4.y += constant_bias;
+                w4.z += constant_bias;
+                w4.w += constant_bias;
+            }
+            apply4(x4, w4, rmf);
+        }
+        else
+            apply4_nw(x4, rmf);
+        const half4 h4 = to_half4(x4);
+        if (y) WRITE64(((half4*) (y + row_off)) + column, h4);
+        nq8_emit(q, h4, row, column / 32, dim, lane_id, fo);
+    }
+}
+
+static void nq8_fill(NormQ8& q, const std::vector<at::Tensor>& suh, const std::vector<at::Tensor>& xq,
+                     const std::vector<at::Tensor>& sa, int rows, int dim, const at::Device& dev, bool fo)
+{
+    const size_t S = suh.size();
+    TORCH_CHECK(S >= 1 && S <= NQ8_MAX && xq.size() == S && sa.size() == S, "norm_q8: operand lists");
+    memset(&q, 0, sizeof(q));
+    q.S = (int) S;
+    for (size_t i = 0; i < S; ++i)
+    {
+        TORCH_CHECK(suh[i].device() == dev && suh[i].dtype() == at::kHalf && suh[i].is_contiguous() &&
+                    suh[i].numel() == dim, "norm_q8: suh");
+        TORCH_CHECK(xq[i].device() == dev && xq[i].dtype() == at::kChar && xq[i].is_contiguous() &&
+                    xq[i].numel() == (int64_t) rows * dim, "norm_q8: xq");
+        TORCH_CHECK(sa[i].device() == dev && sa[i].dtype() == at::kFloat && sa[i].is_contiguous() && sa[i].dim() == 2 &&
+                    sa[i].size(0) == dim / 128 && sa[i].size(1) >= (fo ? (rows + 127) / 128 * 128 : rows),
+                    "norm_q8: sa");
+        q.suh[i] = (const half*) suh[i].data_ptr();
+        q.xq[i] = (int8_t*) xq[i].data_ptr();
+        q.sa[i] = (float*) sa[i].data_ptr();
+        q.ld_sa[i] = (int) sa[i].size(1);
+    }
+}
+
+// y (optional, fp16) = norm(x) * w; with r: r += x first and y = norm(r) * w (rms_norm_res_in). Also writes, for every
+// basis i, xq[i] [rows, dim] int8 + sa[i] block scales = int8_quant_act(y, suh[i]). dim % 128 == 0, dim <= 8192.
+void rms_norm_q8
+(
+    at::Tensor x,
+    c10::optional<at::Tensor> w,
+    c10::optional<at::Tensor> y,
+    c10::optional<at::Tensor> r,
+    float epsilon,
+    float constant_bias,
+    float constant_scale,
+    std::vector<at::Tensor> suh,
+    std::vector<at::Tensor> xq,
+    std::vector<at::Tensor> sa
+)
+{
+    const at::cuda::OptionalCUDAGuard device_guard(x.device());
+    cudaStream_t stream = at::cuda::getCurrentCUDAStream().stream();
+    TORCH_CHECK(x.is_contiguous(), "rms_norm_q8: x must be contiguous");
+    const int dim = x.size(-1);
+    const int rows = (int) (x.numel() / dim);
+    TORCH_CHECK(dim % 128 == 0 && dim <= 8192, "rms_norm_q8: dim");
+    if (y.has_value())
+    {
+        TORCH_CHECK(y->dtype() == at::kHalf && y->is_contiguous() && y->numel() == x.numel(), "rms_norm_q8: y");
+    }
+    const bool res_in = r.has_value();
+    if (res_in)
+    {
+        TORCH_CHECK(r->is_contiguous() && r->numel() == x.numel(), "rms_norm_q8: r");
+    }
+    const bool fo = igemm_scales_fo();
+    NormQ8 q;
+    nq8_fill(q, suh, xq, sa, rows, dim, x.device(), fo);
+    if (!rows) return;
+
+    auto tx = x.scalar_type();
+    auto tw = w.has_value() ? w->scalar_type() : at::kHalf;
+    auto tr = res_in ? r->scalar_type() : tx;
+    const void* w_ptr = OPTPTR(w);
+    if (w_ptr) TORCH_CHECK(w->numel() == dim, "rms_norm_q8: w");
+    half* y_ptr = (half*) OPTPTR(y);
+    void* r_ptr = OPTPTR(r);
+    const int threads = MIN(NUM_THREADS, CEIL_DIVIDE(dim / 4, 32) * 32);
+
+    #define __(_tx, __tx, _tw, __tw, _res, _tr, __tr)                                                   \
+    if (tx == at::_tx && tw == at::_tw && (res_in ? RES_IN : RES_NONE) == _res && tr == at::_tr)        \
+        rms_norm_q8_kernel<_res, __tx, __tw, __tr><<<rows, threads, 0, stream>>>                        \
+        (                                                                                               \
+            (const __tx*) x.data_ptr(), (const __tw*) w_ptr, y_ptr, (__tr*) r_ptr, epsilon, rows, dim,  \
+            constant_bias, constant_scale, q, fo                                                        \
+        );
+
+         __(kFloat, float, kHalf,     half,     RES_NONE, kFloat, float)
+    else __(kFloat, float, kBFloat16, bfloat16, RES_NONE, kFloat, float)
+    else __(kHalf,  half,  kHalf,     half,     RES_NONE, kHalf,  half)
+    else __(kHalf,  half,  kBFloat16, bfloat16, RES_NONE, kHalf,  half)
+    else __(kFloat, float, kHalf,     half,     RES_IN,   kFloat, float)
+    else __(kFloat, float, kBFloat16, bfloat16, RES_IN,   kFloat, float)
+    else __(kHalf,  half,  kHalf,     half,     RES_IN,   kFloat, float)
+    else __(kHalf,  half,  kBFloat16, bfloat16, RES_IN,   kFloat, float)
+    else __(kFloat, float, kHalf,     half,     RES_IN,   kHalf,  half)
+    else __(kFloat, float, kBFloat16, bfloat16, RES_IN,   kHalf,  half)
+    else __(kHalf,  half,  kHalf,     half,     RES_IN,   kHalf,  half)
+    else __(kHalf,  half,  kBFloat16, bfloat16, RES_IN,   kHalf,  half)
+    else TORCH_CHECK(false, "rms_norm_q8: unsupported dtypes");
+    #undef __
+
+    cuda_check(cudaPeekAtLastError());
+}
+

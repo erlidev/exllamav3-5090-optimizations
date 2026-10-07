@@ -312,7 +312,11 @@ class LinearEXL3:
 
 
     def _int8_act(self, x2: torch.Tensor):
-        """INT8 activations of x2 [rows, K] in this linear's basis (rotated, per token per 128-K block)"""
+        """INT8 activations of x2 [rows, K] in this linear's basis (rotated, per token per 128-K block): emitted by
+        the producer of x2 (exl3_int8.prequant, fusion NORM_Q8) or quantized here"""
+        op = exl3_int8.lookup_act(x2, self)
+        if op is not None:
+            return op
         xq, sa = self._int8_act_buffers(x2.shape[0], x2.device)
         ext.int8_quant_act(x2, self.suh, xq, sa)
         return xq, sa
@@ -628,15 +632,19 @@ def int8_group_forward(inners: list, x2: torch.Tensor, outs: list, act_limit: fl
 
     if shared:
         # one activation operand in ref's basis; the other siblings' weights premultiplied along K
-        xq, sa = ref._int8_act_buffers(x2.shape[0], x2.device)
-        ext.int8_quant_act(x2, ref.suh, xq, sa)
+        xq, sa = ref._int8_act(x2)
         xqs, sas = [xq] * len(inners), [sa] * len(inners)
         ws = [l._int8_weights(ref) for l in inners]
     else:
         # exact: one multi-basis quantization, each sibling its own operand and weights
-        bufs = [l._int8_act_buffers(x2.shape[0], x2.device) for l in inners]
+        bufs = [exl3_int8.lookup_act(x2, l) for l in inners]
+        todo = [i for i, b in enumerate(bufs) if b is None]
+        for i in todo:
+            bufs[i] = inners[i]._int8_act_buffers(x2.shape[0], x2.device)
+        if todo:
+            ext.int8_quant_act_multi(x2, [inners[i].suh for i in todo], [bufs[i][0] for i in todo],
+                                     [bufs[i][1] for i in todo])
         xqs, sas = [b[0] for b in bufs], [b[1] for b in bufs]
-        ext.int8_quant_act_multi(x2, [l.suh for l in inners], xqs, sas)
         ws = [l._int8_weights() for l in inners]
     wqs, sws = [w[0] for w in ws], [w[1] for w in ws]
 

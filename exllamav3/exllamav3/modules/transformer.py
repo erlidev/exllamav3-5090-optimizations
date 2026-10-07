@@ -6,6 +6,8 @@ from ..model.config import Config
 from . import Module, RMSNorm, LayerNorm, Attention, GatedDeltaNet, GatedMLP, MLP, BlockSparseMLP, Linear
 from .hyperconnections import HyperConnection
 from ..util import profile_opt
+from .quant import exl3_int8
+from .quant.exl3 import INT8_MIN_ROWS
 
 class TransformerBlock(Module):
 
@@ -145,6 +147,7 @@ class TransformerBlock(Module):
         export_state = export_state and self.layer_idx in export_state and params.get("layer_instance", 0) == 0
 
         y_resid = None  # pending attn output whose residual add is folded into the MLP input norm
+        pq = None       # INT8 operands of the sublayer input emitted by its norm (fusion NORM_Q8)
 
         if self.attn:
             if self.attn_hc:
@@ -153,12 +156,13 @@ class TransformerBlock(Module):
                 if self.attn_norm:
                     y = self.attn_norm.forward(y, params, out_dtype = torch.half)
             elif self.attn_norm:
-                y = self.attn_norm.forward(x, params, out_dtype = torch.half)
+                y, pq = self._pre_norm(self.attn_norm, self.attn, x, params)
             else:
                 y = x.half()
-            y = self.attn.forward(y, params)
+            y = self._sub_forward(self.attn, y, params, pq)
             if params.get("prefill") and not export_state:
                 return x
+            pq = None
             if self.attn_resid_scalar is not None:
                 y *= self.attn_resid_scalar
             if self.attn_hc:
@@ -179,12 +183,13 @@ class TransformerBlock(Module):
             else:
                 params["residual"] = x
                 if y_resid is not None:
-                    y = self.mlp_norm.forward(y_resid, params, out_dtype = torch.half, residual_in = x)
+                    y, pq = self._pre_norm(self.mlp_norm, self.mlp, y_resid, params, residual_in = x)
                 elif self.mlp_norm:
-                    y = self.mlp_norm.forward(x, params, out_dtype = torch.half)
+                    y, pq = self._pre_norm(self.mlp_norm, self.mlp, x, params)
                 else:
                     y = x.half()
-            y = self.mlp.forward(y, params)
+            y = self._sub_forward(self.mlp, y, params, pq)
+            pq = None
             if self.mlp_resid_scalar is not None:
                 y *= self.mlp_resid_scalar
             if self.mlp_hc:
@@ -212,6 +217,37 @@ class TransformerBlock(Module):
             x *= self.layer_scalar_f
 
         return to2(x, out_dtype, self.out_dtype)
+
+
+    def _pre_norm(self, norm, sub, x: torch.Tensor, params: dict, residual_in: torch.Tensor | None = None):
+        """norm(x) in fp16 as the input of sublayer sub (with residual_in: residual_in += x first). On the INT8 prefill
+        path (sm_12x, prefill-sized rows, fusion NORM_Q8, fork note 23) the norm kernel also emits the INT8 activation
+        operands of sub's INT8 linears that read the output (which bases: learned from sub's previous call with the
+        same row count, see exl3_int8.PreQuant); returns (y, PreQuant or None)."""
+        kw = {} if residual_in is None else {"residual_in": residual_in}
+        rows = x.numel() // x.shape[-1]
+        if rows < INT8_MIN_ROWS or type(norm) is not RMSNorm or not exl3_int8.fusion_on("NORM_Q8") or \
+                not norm.q8_ok(x) or not exl3_int8.enabled(x.device):
+            return norm.forward(x, params, out_dtype = torch.half, **kw), None
+        plans = self.__dict__.setdefault("_q8_plans", {})
+        plan = plans.get((id(sub), rows), [])
+        if plan:
+            y, ops = norm.forward_q8(x, params, plan, **kw)
+        else:
+            y, ops = norm.forward(x, params, out_dtype = torch.half, **kw), {}
+        return y, (exl3_int8.PreQuant(y, ops), plan)
+
+
+    def _sub_forward(self, sub, y: torch.Tensor, params: dict, pq):
+        """sub.forward(y, params), with y's pre-quantized INT8 operands available to its linears (see _pre_norm)"""
+        if pq is None:
+            return sub.forward(y, params)
+        pq, plan = pq
+        with exl3_int8.prequant_scope(pq):
+            out = sub.forward(y, params)
+        rows = y.numel() // y.shape[-1]
+        self.__dict__["_q8_plans"][(id(sub), rows)] = pq.plan(plan)[:4]
+        return out
 
 
     def get_name(self):
