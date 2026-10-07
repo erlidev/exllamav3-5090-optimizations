@@ -87,6 +87,7 @@ def describe() -> dict:
         "env_on": _env_on(),
         "override": _enabled_override,
         "fp16_patterns": [p.pattern for p in _fp16_patterns],
+        "fusions": {n: fusion_on(n) for n in FUSIONS},
     }
 
 
@@ -134,3 +135,40 @@ class weight_group_scope:
         global weight_group
         weight_group = self.prev
         return False
+
+
+# Elementwise fusions on the INT8 prefill path (fork note 23-int8-prefill-fusions). Each fusion only applies where
+# the INT8 path itself runs (compute capability 12.x, rows >= INT8_MIN_ROWS, per the policy), is bit-identical to the
+# unfused ops it replaces, and has its own switch:
+#   EXL3_PF_FUSE=0             all fusions off
+#   EXL3_FUSE_<NAME>=0         one fusion off (names in FUSIONS)
+FUSIONS = (
+    "SWIGLU_Q8",    # MLP: the gate/up SwiGLU GEMM epilogue emits down_proj's INT8 operand (no fp16 product, no quant)
+)
+
+_fusion_override: dict[str, bool] = {}
+
+
+def _env_flag(name: str) -> bool:
+    e = os.environ.get(name)
+    return e is None or e.strip().lower() not in ("0", "off", "false", "no")
+
+
+_fusion_env = {n: _env_flag("EXL3_PF_FUSE") and _env_flag("EXL3_FUSE_" + n) for n in FUSIONS}
+
+
+def fusion_on(name: str) -> bool:
+    """True if elementwise fusion `name` is enabled (environment, or a set_fusion() override)"""
+    o = _fusion_override.get(name)
+    return _fusion_env[name] if o is None else o
+
+
+def set_fusion(name: str | None, on: bool | None):
+    """Runtime override for one-process A/B (name None = all fusions; on None = back to the environment)"""
+    for n in (FUSIONS if name is None else (name,)):
+        assert n in FUSIONS, n
+        if on is None:
+            _fusion_override.pop(n, None)
+        else:
+            _fusion_override[n] = on
+

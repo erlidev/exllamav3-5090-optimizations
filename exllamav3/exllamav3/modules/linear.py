@@ -683,14 +683,21 @@ class Linear(Module):
         """The LinearEXL3 inner if forward(x) is exactly inner.reconstruct_hgemm(x) on the INT8 prefill path (no
         LoRA/scales/softcap/padding/capture/override/bias), else None; for grouped sibling GEMMs
         (exl3.int8_group_forward)"""
+        if x.shape[-1] != self.in_features or not x.is_contiguous():
+            return None
+        return self.int8_inner_rows(x.numel() // x.shape[-1], params)
+
+
+    def int8_inner_rows(self, rows: int, params: dict):
+        """int8_inner for a contiguous [rows, in_features] input that does not exist yet (a fused producer emits
+        this linear's INT8 operand instead, see exl3_int8.FUSIONS)"""
         if (
             self.quant_type != "exl3" or self.inner is None or self.lora_a_tensors or
             self.pre_scale != 1.0 or self.post_scale != 1.0 or self.softcap != 0.0 or
-            self.out_features != self.out_features_unpadded or x.shape[-1] != self.in_features or
-            "capture" in params or "ovr" in params or not x.is_contiguous() or self.inner.bias is not None
+            self.out_features != self.out_features_unpadded or
+            "capture" in params or "ovr" in params or self.inner.bias is not None
         ):
             return None
-        rows = x.numel() // x.shape[-1]
         return self.inner if self.inner.int8_eligible(rows) else None
 
 

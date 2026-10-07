@@ -11,6 +11,7 @@ from ..constants import MAX_MLP_INTERMEDIATE
 from ..model.model_tp_alloc import TPAllocation
 from .multilinear import MultiLinear
 from ..util.tensor import g_tensor_cache
+from .quant import exl3_int8
 
 MAX_BSZN = 8  # must match MAX_BSZN in exllamav3_ext/libtorch/mlp.h and block_sparse_mlp.py
 
@@ -871,6 +872,13 @@ class GatedMLP(Module):
                     self.bc.run_bszN(xv, d.view(xv.shape))
 
                 elif self.multi_gu[s] is None or bsz * q_len > 32:
+                    # INT8 prefill: gate/up SwiGLU GEMM emits down's INT8 operand, then the down GEMM (sm_12x)
+                    d_ = self._swiglu_down_q8(s, x, params)
+                    if d_ is not None:
+                        if d is None: d = d_
+                        else: d += d_
+                        del d_
+                        continue
                     a = self._swiglu_fused(s, x, params) if "capture_sens" not in params else None
                     if a is None:
                         g = self.gates[s].forward(x, params)
@@ -931,6 +939,37 @@ class GatedMLP(Module):
                 self.tp_collect(params["backend"], d)
 
         return to2(d, out_dtype, self.out_dtype)
+
+
+    def _swiglu_down_q8(self, s: int, x: torch.Tensor, params: dict) -> torch.Tensor | None:
+        """INT8 prefill (fusion SWIGLU_Q8, fork note 23): the single-A gate/up GEMM quantizes silu(g) * u to down's
+        INT8 operand in its epilogue and the down GEMM consumes it; bit-identical to _swiglu_fused + down.forward.
+        Returns down's output, or None (not applicable: the caller runs the unfused path)"""
+        if self.activation_fn != "silu" or self.interm_div != 1.0 or self.interm_dtype not in (None, torch.half):
+            return None
+        if "capture_sens" in params or not exl3_int8.fusion_on("SWIGLU_Q8"):
+            return None
+        rows = x.numel() // x.shape[-1]
+        gi = self.gates[s].int8_inner(x, params)
+        ui = self.ups[s].int8_inner(x, params) if gi is not None else None
+        di = self.downs[s].int8_inner_rows(rows, params) if ui is not None else None
+        if di is None or gi.out_features != ui.out_features or gi.in_features != ui.in_features or \
+                di.in_features != gi.out_features:
+            return None
+        q = gi.forward_swiglu_q8(ui, x, self.act_limit, di)
+        if q is None:
+            return None
+        d = di.forward_int8_q(*q, x.shape[:-1] + (di.out_features,))
+        if d is None:
+            # not covered (never expected for an int8-eligible linear): redo the projection unfused
+            a = self._swiglu_fused(s, x, params)
+            if a is None:
+                g = self.gates[s].forward(x, params)
+                u = self.ups[s].forward(x, params)
+                a = torch.empty_like(u, dtype = torch.half)
+                self.activation_fn_call(g, u, a, self.act_limit)
+            d = self.downs[s].forward(a, params)
+        return d
 
 
     def _swiglu_fused(self, s: int, x: torch.Tensor, params: dict) -> torch.Tensor | None:

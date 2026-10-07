@@ -204,6 +204,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.def("igemm_tma", &igemm_tma, "igemm_tma");
     m.def("igemm_grp", &igemm_grp, "igemm_grp");
     m.def("int8_quant_act_multi", &int8_quant_act_multi, "int8_quant_act_multi");
+    m.def("igemm_grp_swiglu_q", &igemm_grp_swiglu_q, "igemm_grp_swiglu_q");
     m.def("rope", &rope, "rope");
     m.def("gen_mrope_pos_ids", &gen_mrope_pos_ids, "gen_mrope_pos_ids");
     m.def("silu_mul", &silu_mul, "silu_mul");

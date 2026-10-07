@@ -59,3 +59,7 @@ bool igemm_grp(std::vector<at::Tensor> xq, std::vector<at::Tensor> sa, std::vect
                std::vector<at::Tensor> sw, std::vector<at::Tensor> wq2, std::vector<at::Tensor> sw2,
                std::vector<at::Tensor> out, std::vector<int64_t> epi, double act_limit, int64_t cfg);
 void int8_quant_act_multi(at::Tensor x, std::vector<at::Tensor> suh, std::vector<at::Tensor> xq, std::vector<at::Tensor> sa);
+// Single-A SwiGLU GEMM whose epilogue emits the consumer's INT8 operand (23-int8-prefill-fusions); bit-identical to
+// igemm_grp epi 3 + int8_quant_act(product, qsuh, qxq, qsa)
+bool igemm_grp_swiglu_q(at::Tensor xq, at::Tensor sa, at::Tensor wq, at::Tensor sw, at::Tensor wq2, at::Tensor sw2,
+                        at::Tensor qxq, at::Tensor qsa, at::Tensor qsuh, double act_limit, int64_t cfg);

@@ -311,11 +311,52 @@ class LinearEXL3:
         return wq, sw
 
 
-    def _int8_operands(self, x2: torch.Tensor):
-        """INT8 activations (rotated basis, per token per 128-K block) and INT8 weights with their fp32 scales"""
+    def _int8_act(self, x2: torch.Tensor):
+        """INT8 activations of x2 [rows, K] in this linear's basis (rotated, per token per 128-K block)"""
         xq, sa = self._int8_act_buffers(x2.shape[0], x2.device)
         ext.int8_quant_act(x2, self.suh, xq, sa)
-        return xq, sa, *self._int8_weights()
+        return xq, sa
+
+
+    def _int8_operands(self, x2: torch.Tensor):
+        """INT8 activations (rotated basis, per token per 128-K block) and INT8 weights with their fp32 scales"""
+        return *self._int8_act(x2), *self._int8_weights()
+
+
+    def forward_int8_q(self, xq: torch.Tensor, sa: torch.Tensor, out_shape, out_dtype = None) -> torch.Tensor | None:
+        """INT8 GEMM on an activation operand produced elsewhere (a fused producer, exl3_int8.FUSIONS) in this
+        linear's basis; equals reconstruct_hgemm(x) for the x the operand was quantized from. None = not covered"""
+        rows = xq.shape[0]
+        wq, sw = self._int8_weights()
+        y = torch.empty(out_shape, dtype = out_dtype or self.default_out_dtype, device = xq.device)
+        if not ext.igemm_tma(xq, sa, wq, sw, None, None, None, None, y.view(rows, self.out_features),
+                             1 if y.dtype == torch.float else 0, 0.0, -1):
+            return None
+        if self.bias is not None:
+            y += self.bias
+        return y
+
+
+    def forward_swiglu_q8(self, up: LinearEXL3, x: torch.Tensor, act_limit: float, down: LinearEXL3):
+        """silu(x @ W_self) * (x @ W_up) (self = gate) quantized to down's INT8 activation operand in the GEMM
+        epilogue (fusion SWIGLU_Q8): (xq, sa) bit-identical to forward_swiglu() + down's int8_quant_act, or None if
+        not covered. Requires int8_eligible(rows) on all three linears."""
+        rows = x.numel() // x.shape[-1]
+        x2 = x.view(rows, self.in_features)
+        if not int8_group_on or not int8_shared_on or self.bias is not None or up.bias is not None:
+            return None
+        if self.out_features != up.out_features or down.in_features != self.out_features:
+            return None
+        ref = up if int8_shared_ref_last else self
+        if any(l is not ref and l._int8_kmix(ref) is None for l in (self, up)):
+            return None
+        xq, sa = ref._int8_act(x2)
+        wg, swg = self._int8_weights(ref)
+        wu, swu = up._int8_weights(ref)
+        dq, dsa = down._int8_act_buffers(rows, x.device)
+        if not ext.igemm_grp_swiglu_q(xq, sa, wg, swg, wu, swu, dq, dsa, down.suh, act_limit, -1):
+            return None
+        return dq, dsa
 
 
     def _reconstruct_full_had(self) -> torch.Tensor:

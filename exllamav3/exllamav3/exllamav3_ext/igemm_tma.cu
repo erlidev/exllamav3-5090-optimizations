@@ -28,6 +28,7 @@
 #include "cuda_drv.h"
 #include "gemm_epilogue.cuh"
 #include "igemm_layout.cuh"
+#include "int8_act_quant.cuh"
 #include "quant/hadamard_inner.cuh"
 #include "quant/exl3_devctx.cuh"
 #include <cstdlib>
@@ -337,6 +338,7 @@ igemm_kernel
             issue(kt - 1 + STAGES);
         }
 
+
         if (last_of_block)
         {
             // acc += (I * s_a) * s_w with I * s_a = fma(MAGIC + I, s_a, -MAGIC * s_a): two FFMAs per element (the
@@ -582,12 +584,27 @@ struct GSeg
     int n_tiles;
 };
 
+// SwiGLU epilogue that emits the consumer's INT8 operand instead of the fp16 product (23-int8-prefill-fusions): with
+// 128-column output tiles (BN = 256) a CTA holds whole 128-K blocks of the next GEMM's input (MLP down), so it
+// stages z = silu(g) * u (fp16, exactly the values the fp16 store would write) in shared memory and quantizes each
+// (row, block) with int8_quant_block128 in z's consumer basis (q_suh), bit-identical to the fp16 store followed by
+// int8_quant_act. q_xq == nullptr: plain fp16 store.
+struct GQuantOut
+{
+    int8_t* q_xq;           // [M, N] int8 (row stride q_ldx)
+    float* q_sa;            // [N / 128, q_ld_sa] block scales (igemm_layout.cuh)
+    const half* q_suh;      // [N] input sign / scale vector of the consumer
+    int q_ldx;
+    int q_ld_sa;
+};
+
 struct GParams
 {
     GSeg seg[GMAX_SEG];
     int nseg;
     int M, K;
     float act_limit;
+    GQuantOut q;
 };
 
 template <int BM_, int BN_, int BK_, int STAGES_, bool EARLY_, bool PIPE_, int WARPS_M_>
@@ -870,6 +887,48 @@ igemm_grp_kernel(const __grid_constant__ GParams p)
     if (swg)
     {
         constexpr int HU = HALVES / 2;
+        if constexpr (BN == 256)
+        {
+            if (p.q.q_xq != nullptr)
+            {
+                // z tile [128 rows][128 columns] fp16 in the (now idle) stage ring, row pitch 136 halves: the
+                // fragment stores (8 rows x 4 column pairs per instruction) hit 32 distinct banks
+                constexpr int ZP = 136;
+                static_assert(BM * ZP * 2 <= STAGES * C::STAGE_BYTES, "z staging");
+                half* zs = reinterpret_cast<half*>(smem_raw + (base - smem_u32(smem_raw)));
+                __syncthreads();    // every warp is past its last ldmatrix of the ring; no TMA load is pending
+                #pragma unroll
+                for (int i = 0; i < MT; ++i)
+                    #pragma unroll
+                    for (int h = 0; h < HU; ++h)
+                        #pragma unroll
+                        for (int j = 0; j < NT; ++j)
+                            #pragma unroll
+                            for (int hh = 0; hh < 2; ++hh)
+                            {
+                                const int r = wm * WM + i * 16 + g + hh * 8;
+                                const int c = wn * (WN / 2) + h * 32 + j * 8 + t * 2;
+                                const half2 g2 = __floats2half2_rn(acc[i][h * NT + j][hh * 2], acc[i][h * NT + j][hh * 2 + 1]);
+                                const half2 u2 = __floats2half2_rn(acc[i][(h + HU) * NT + j][hh * 2], acc[i][(h + HU) * NT + j][hh * 2 + 1]);
+                                *reinterpret_cast<half2*>(zs + r * ZP + c) = swiglu_pair(g2, u2, p.act_limit);
+                            }
+                __syncthreads();
+                // one warp per row (16 rows per warp), lane l: elements 4l .. 4l + 3 of the block (int8_quant_act)
+                const half4 sv = reinterpret_cast<const half4*>(p.q.q_suh + n0)[lane];
+                float* sa_blk = p.q.q_sa + (size_t) (n0 / 128) * p.q.q_ld_sa;
+                #pragma unroll 4
+                for (int rr = 0; rr < BM / 8; ++rr)
+                {
+                    const int r = warp * (BM / 8) + rr;
+                    const int row = m0 + r;
+                    if (row >= M) break;
+                    const half4 v = *reinterpret_cast<const half4*>(zs + r * ZP + 4 * lane);
+                    int8_quant_block128_store(v, sv, lane, p.q.q_xq + (size_t) row * p.q.q_ldx + n0,
+                                              sa_blk + (FO ? igemm_fo_row(row) : row));
+                }
+                return;
+            }
+        }
         #pragma unroll
         for (int i = 0; i < MT; ++i)
             #pragma unroll
@@ -949,7 +1008,8 @@ struct GSegHost
 };
 
 template <class C, bool FO>
-static void g_launch(const std::vector<GSegHost>& segs, int M, int K, float act_limit, cudaStream_t stream)
+static void g_launch(const std::vector<GSegHost>& segs, int M, int K, float act_limit, const GQuantOut* qo,
+                     cudaStream_t stream)
 {
     auto kern = igemm_grp_kernel<C, FO>;
     static std::once_flag attr_set[MAX_DEVICES];
@@ -962,6 +1022,7 @@ static void g_launch(const std::vector<GSegHost>& segs, int M, int K, float act_
     memset(&p, 0, sizeof(p));
     p.nseg = (int) segs.size();
     p.M = M; p.K = K; p.act_limit = act_limit;
+    if (qo) p.q = *qo;
     const int m_tiles = (M + C::BM - 1) / C::BM;
     int cta = 0;
     for (int i = 0; i < p.nseg; ++i)
@@ -978,7 +1039,7 @@ static void g_launch(const std::vector<GSegHost>& segs, int M, int K, float act_
         s.sw = (const float*) h.sw.data_ptr();
         s.sw2 = swg ? (const float*) h.sw2.data_ptr() : s.sw;
         s.out = h.out.data_ptr();
-        s.ldc = (int) h.out.stride(0);
+        s.ldc = h.out.dim() == 2 ? (int) h.out.stride(0) : 0;
         s.ld_sa = (int) h.sa.size(1);
         s.N = N;
         s.epi = h.epi;
@@ -991,10 +1052,11 @@ static void g_launch(const std::vector<GSegHost>& segs, int M, int K, float act_
 }
 
 template <class C>
-static void g_run(const std::vector<GSegHost>& segs, int M, int K, float act_limit, cudaStream_t stream)
+static void g_run(const std::vector<GSegHost>& segs, int M, int K, float act_limit, const GQuantOut* qo,
+                  cudaStream_t stream)
 {
-    if (igemm_scales_fo()) g_launch<C, true>(segs, M, K, act_limit, stream);
-    else g_launch<C, false>(segs, M, K, act_limit, stream);
+    if (igemm_scales_fo()) g_launch<C, true>(segs, M, K, act_limit, qo, stream);
+    else g_launch<C, false>(segs, M, K, act_limit, qo, stream);
 }
 
 // Tile choice per call (all configurations are bit-identical). Measured on the RTX 5090 under its 475 W cap
@@ -1031,23 +1093,8 @@ quant_act_kernel(const half* __restrict__ x, const half* __restrict__ suh, int8_
     const int m = wid / KB, kb = wid % KB;
     const half4 v = reinterpret_cast<const half4*>(x + (size_t) m * ldx + kb * 128)[lane];
     const half4 s = reinterpret_cast<const half4*>(suh + kb * 128)[lane];
-    float v0 = __low2float(v.x) * __low2float(s.x);
-    float v1 = __high2float(v.x) * __high2float(s.x);
-    float v2 = __low2float(v.y) * __low2float(s.y);
-    float v3 = __high2float(v.y) * __high2float(s.y);
-    float s0 = v0 + v1, d0 = v0 - v1, s1 = v2 + v3, d1 = v2 - v3;
-    float h0 = s0 + s1, h1 = d0 + d1, h2 = s0 - s1, h3 = d0 - d1;
-    shuffle_had_f4x32(h0, h1, h2, h3, lane);
-    constexpr float r = 0.08838834764831845f;
-    h0 *= r; h1 *= r; h2 *= r; h3 *= r;
-    float amax = fmaxf(fmaxf(fabsf(h0), fabsf(h1)), fmaxf(fabsf(h2), fabsf(h3)));
-    #pragma unroll
-    for (int o = 16; o; o >>= 1) amax = fmaxf(amax, __shfl_xor_sync(0xffffffff, amax, o));
-    const float inv = amax > 0.f ? 127.f / amax : 0.f;
-    auto q8 = [&] (float h) { return (uint32_t) (max(-127, min(127, __float2int_rn(h * inv))) & 0xff); };
-    const uint32_t w = q8(h0) | (q8(h1) << 8) | (q8(h2) << 16) | (q8(h3) << 24);
-    reinterpret_cast<uint32_t*>(xq + (size_t) m * K + kb * 128)[lane] = w;
-    if (lane == 0) sa[(size_t) kb * ld_sa + (fo ? igemm_fo_row(m) : m)] = amax / 127.f;
+    int8_quant_block128_store(v, s, lane, xq + (size_t) m * K + kb * 128,
+                              sa + (size_t) kb * ld_sa + (fo ? igemm_fo_row(m) : m));
 }
 
 
@@ -1075,23 +1122,8 @@ quant_act_multi_kernel(const half* __restrict__ x, const __grid_constant__ QMult
     for (int si = 0; si < q.S; ++si)
     {
         const half4 s = reinterpret_cast<const half4*>(q.suh[si] + kb * 128)[lane];
-        float v0 = __low2float(v.x) * __low2float(s.x);
-        float v1 = __high2float(v.x) * __high2float(s.x);
-        float v2 = __low2float(v.y) * __low2float(s.y);
-        float v3 = __high2float(v.y) * __high2float(s.y);
-        float s0 = v0 + v1, d0 = v0 - v1, s1 = v2 + v3, d1 = v2 - v3;
-        float h0 = s0 + s1, h1 = d0 + d1, h2 = s0 - s1, h3 = d0 - d1;
-        shuffle_had_f4x32(h0, h1, h2, h3, lane);
-        constexpr float r = 0.08838834764831845f;
-        h0 *= r; h1 *= r; h2 *= r; h3 *= r;
-        float amax = fmaxf(fmaxf(fabsf(h0), fabsf(h1)), fmaxf(fabsf(h2), fabsf(h3)));
-        #pragma unroll
-        for (int o = 16; o; o >>= 1) amax = fmaxf(amax, __shfl_xor_sync(0xffffffff, amax, o));
-        const float inv = amax > 0.f ? 127.f / amax : 0.f;
-        auto q8 = [&] (float h) { return (uint32_t) (max(-127, min(127, __float2int_rn(h * inv))) & 0xff); };
-        const uint32_t w = q8(h0) | (q8(h1) << 8) | (q8(h2) << 16) | (q8(h3) << 24);
-        reinterpret_cast<uint32_t*>(q.xq[si] + (size_t) m * K + kb * 128)[lane] = w;
-        if (lane == 0) q.sa[si][(size_t) kb * q.ld_sa[si] + (fo ? igemm_fo_row(m) : m)] = amax / 127.f;
+        int8_quant_block128_store(v, s, lane, q.xq[si] + (size_t) m * K + kb * 128,
+                                  q.sa[si] + (size_t) kb * q.ld_sa[si] + (fo ? igemm_fo_row(m) : m));
     }
 }
 
@@ -1202,9 +1234,10 @@ void int8_quant_act_multi(at::Tensor x, std::vector<at::Tensor> suh, std::vector
 // and (wq[i], sw[i]) with epilogue epi[i] (0 fp16, 1 fp32, 2 fp32 add, 3 SwiGLU with (wq2[i], sw2[i]) as the up
 // projection; wq2 / sw2 entries of other segments are ignored). False = not covered (the caller falls back).
 // cfg < 0: tile configuration chosen per call (EXL3_IGEMM_GRP_CFG forces one).
-bool igemm_grp(std::vector<at::Tensor> xq, std::vector<at::Tensor> sa, std::vector<at::Tensor> wq,
-               std::vector<at::Tensor> sw, std::vector<at::Tensor> wq2, std::vector<at::Tensor> sw2,
-               std::vector<at::Tensor> out, std::vector<int64_t> epi, double act_limit, int64_t cfg)
+static bool igemm_grp_impl(std::vector<at::Tensor>& xq, std::vector<at::Tensor>& sa, std::vector<at::Tensor>& wq,
+                           std::vector<at::Tensor>& sw, std::vector<at::Tensor>& wq2, std::vector<at::Tensor>& sw2,
+                           std::vector<at::Tensor>& out, std::vector<int64_t>& epi, double act_limit, int64_t cfg,
+                           const at::Tensor* qxq, const at::Tensor* qsa, const at::Tensor* qsuh)
 {
     using namespace igemm;
     const size_t n = xq.size();
@@ -1233,11 +1266,14 @@ bool igemm_grp(std::vector<at::Tensor> xq, std::vector<at::Tensor> sa, std::vect
         if (!operand_ok(xq[i], sa[i], M, K, dev, true, fo) || !operand_ok(wq[i], sw[i], N, K, dev, false, fo)) return false;
         if (swg && !operand_ok(wq2[i], sw2[i], N, K, dev, false, fo)) return false;
         const at::Tensor& c = out[i];
-        if (!c.is_cuda() || c.device() != dev) return false;
-        if ((e == EPI_F32_ADD || e == EPI_F32) ? c.dtype() != at::kFloat : c.dtype() != at::kHalf) return false;
-        if (c.size(0) != M || c.size(1) != N || c.stride(1) != 1) return false;
-        if (c.stride(0) < N || c.stride(0) > std::numeric_limits<int>::max() || c.stride(0) % 2 != 0) return false;
-        if ((uintptr_t) c.data_ptr() & (c.dtype() == at::kFloat ? 7 : 3)) return false;
+        if (!qxq)       // (with the INT8 operand output the fp16 product is not written)
+        {
+            if (!c.is_cuda() || c.device() != dev) return false;
+            if ((e == EPI_F32_ADD || e == EPI_F32) ? c.dtype() != at::kFloat : c.dtype() != at::kHalf) return false;
+            if (c.size(0) != M || c.size(1) != N || c.stride(1) != 1) return false;
+            if (c.stride(0) < N || c.stride(0) > std::numeric_limits<int>::max() || c.stride(0) % 2 != 0) return false;
+            if ((uintptr_t) c.data_ptr() & (c.dtype() == at::kFloat ? 7 : 3)) return false;
+        }
         segs[i] = { xq[i], sa[i], wq[i], sw[i], swg ? wq2[i] : wq[i], swg ? sw2[i] : sw[i], c, e };
     }
     static const int forced = [] { const char* e = std::getenv("EXL3_IGEMM_GRP_CFG"); return e ? std::atoi(e) : -1; }();
@@ -1251,16 +1287,52 @@ bool igemm_grp(std::vector<at::Tensor> xq, std::vector<at::Tensor> sa, std::vect
         if (s.wq.size(0) % bn) return false;
         if (s.epi == EPI_SWIGLU && !G_SWG[cfg]) return false;
     }
+    // INT8 operand out of the SwiGLU epilogue: one SwiGLU segment, 128-column output tiles
+    GQuantOut qo = {};
+    if (qxq)
+    {
+        if (n != 1 || segs[0].epi != EPI_SWIGLU || G_BN[cfg] != 256) return false;
+        const int64_t N = segs[0].wq.size(0);
+        if (!operand_ok(*qxq, *qsa, M, N, dev, true, fo)) return false;
+        if (!qsuh->is_cuda() || qsuh->device() != dev || qsuh->dtype() != at::kHalf || !qsuh->is_contiguous() ||
+            qsuh->numel() != N || ((uintptr_t) qsuh->data_ptr() & 7)) return false;
+        qo.q_xq = (int8_t*) qxq->data_ptr();
+        qo.q_sa = (float*) qsa->data_ptr();
+        qo.q_suh = (const half*) qsuh->data_ptr();
+        qo.q_ldx = (int) N;
+        qo.q_ld_sa = (int) qsa->size(1);
+    }
+    const GQuantOut* qp = qxq ? &qo : nullptr;
     const float lim = (float) act_limit;
     switch (cfg)
     {
-        case 0: g_run<GCfg0>(segs, (int) M, (int) K, lim, stream); break;
-        case 1: g_run<GCfg1>(segs, (int) M, (int) K, lim, stream); break;
-        case 2: g_run<GCfg2>(segs, (int) M, (int) K, lim, stream); break;
-        case 3: g_run<GCfg3>(segs, (int) M, (int) K, lim, stream); break;
-        case 4: g_run<GCfg4>(segs, (int) M, (int) K, lim, stream); break;
-        case 5: g_run<GCfg5>(segs, (int) M, (int) K, lim, stream); break;
+        case 0: g_run<GCfg0>(segs, (int) M, (int) K, lim, qp, stream); break;
+        case 1: g_run<GCfg1>(segs, (int) M, (int) K, lim, qp, stream); break;
+        case 2: g_run<GCfg2>(segs, (int) M, (int) K, lim, qp, stream); break;
+        case 3: g_run<GCfg3>(segs, (int) M, (int) K, lim, qp, stream); break;
+        case 4: g_run<GCfg4>(segs, (int) M, (int) K, lim, qp, stream); break;
+        case 5: g_run<GCfg5>(segs, (int) M, (int) K, lim, qp, stream); break;
         default: return false;
     }
     return true;
+}
+
+bool igemm_grp(std::vector<at::Tensor> xq, std::vector<at::Tensor> sa, std::vector<at::Tensor> wq,
+               std::vector<at::Tensor> sw, std::vector<at::Tensor> wq2, std::vector<at::Tensor> sw2,
+               std::vector<at::Tensor> out, std::vector<int64_t> epi, double act_limit, int64_t cfg)
+{
+    return igemm_grp_impl(xq, sa, wq, sw, wq2, sw2, out, epi, act_limit, cfg, nullptr, nullptr, nullptr);
+}
+
+// Single-A SwiGLU GEMM (gate wq / sw, up wq2 / sw2 on one activation operand xq / sa) whose epilogue emits the
+// consumer's INT8 operand (qxq [M, N] int8, qsa block scales, in the basis of qsuh [N]) instead of the fp16 product.
+// Bit-identical to igemm_grp with epi 3 followed by int8_quant_act(product, qsuh, qxq, qsa). False = not covered
+// (needs a 128 x 256 tiling).
+bool igemm_grp_swiglu_q(at::Tensor xq, at::Tensor sa, at::Tensor wq, at::Tensor sw, at::Tensor wq2, at::Tensor sw2,
+                        at::Tensor qxq, at::Tensor qsa, at::Tensor qsuh, double act_limit, int64_t cfg)
+{
+    std::vector<at::Tensor> vxq = { xq }, vsa = { sa }, vwq = { wq }, vsw = { sw }, vwq2 = { wq2 }, vsw2 = { sw2 };
+    std::vector<at::Tensor> vout = { qxq };
+    std::vector<int64_t> vepi = { igemm::EPI_SWIGLU };
+    return igemm_grp_impl(vxq, vsa, vwq, vsw, vwq2, vsw2, vout, vepi, act_limit, cfg, &qxq, &qsa, &qsuh);
 }
